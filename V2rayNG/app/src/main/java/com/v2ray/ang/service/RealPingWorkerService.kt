@@ -145,22 +145,13 @@ class RealPingWorkerService(
      * Real-delay test for a sing-box profile: an ephemeral core instance
      * on a free loopback port, then the delay URL fetched through its
      * mixed inbound. The process is always stopped, success or failure.
-     * Serverless, DNS-tunnel, endpoint and UDP types skip the TCP
-     * pre-check (see [CoreDispatch.shouldTcpPreCheck]).
      */
     private suspend fun startSingBoxRealPing(config: ProfileItem): Long {
         val retFailure = -1L
-        if (CoreDispatch.shouldTcpPreCheck(config.configType, config.server, config.serverPort)) {
-            val tcpTime = SpeedtestManager.socketConnectTime(
-                config.server.orEmpty(),
-                config.serverPort.orEmpty().toInt(),
-                1000,
-            )
-            if (tcpTime <= -1L) {
-                return retFailure
-            }
-        }
-
+        // No TCP pre-check: a 1s direct connect to the profile address
+        // fails healthy profiles on slow or filtered networks and tells
+        // nothing the real test through the core does not. The ephemeral
+        // core test below is the measurement.
         val timeoutMs = SingBoxDelay.timeoutMillis(SettingsManager.getRealPingTimeout())
         return RealPingExecutionLimiter.runSingBox { slot ->
             var instance: SingBoxManager.SingBoxInstance? = null
@@ -170,6 +161,9 @@ class RealPingWorkerService(
                     profile = config,
                     socksPort = port,
                     options = SingBoxConfigManager.builderOptions(context),
+                    remoteDns = SettingsManager.getRemoteDnsServers().firstOrNull(),
+                    domesticDns = SettingsManager.getDomesticDnsServers().firstOrNull(),
+                    ipv6Enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED),
                 ).toString()
                 val started = SingBoxManager.startEphemeral(context, configJson, slot)
                     ?: return@runSingBox retFailure

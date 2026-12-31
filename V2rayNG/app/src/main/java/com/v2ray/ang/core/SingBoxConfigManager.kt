@@ -96,6 +96,9 @@ object SingBoxConfigManager {
         profile: ProfileItem,
         socksPort: Int,
         options: SingBoxOutboundBuilder.Options = SingBoxOutboundBuilder.Options(),
+        remoteDns: String? = null,
+        domesticDns: String? = null,
+        ipv6Enabled: Boolean = false,
     ): JsonObject {
         require(socksPort in 1..65535) { "Speedtest socks port out of range" }
         val result = SingBoxOutboundBuilder.build(profile, options)
@@ -108,17 +111,12 @@ object SingBoxConfigManager {
             addProperty("level", "warn")
             addProperty("timestamp", true)
         })
-        config.add("dns", JsonObject().apply {
-            add("servers", JsonArray().apply {
-                add(JsonObject().apply {
-                    addProperty("type", "udp")
-                    addProperty("tag", TAG_DNS_LOCAL)
-                    addProperty("server", "8.8.8.8")
-                    addProperty("detour", AppConfig.TAG_DIRECT)
-                })
-            })
-            addProperty("final", TAG_DNS_LOCAL)
-        })
+        // Same DNS as the running config: remote resolver through the
+        // proxy outbound, domestic bootstrap direct. A hardcoded foreign
+        // UDP resolver dialed direct is poisoned or blocked on filtered
+        // networks, which made every delay test fail before the outbound
+        // was even reached.
+        config.add("dns", buildDns(remoteDns, domesticDns, ipv6Enabled))
         config.add("inbounds", JsonArray().apply {
             add(JsonObject().apply {
                 addProperty("type", "mixed")
@@ -133,7 +131,9 @@ object SingBoxConfigManager {
         }
         config.add("route", JsonObject().apply {
             addProperty("final", AppConfig.TAG_PROXY)
-            addProperty("auto_detect_interface", true)
+            // No auto_detect_interface: the core is a plain child process
+            // without a platform interface monitor, and there is no TUN
+            // inbound to bind around.
             addProperty("default_domain_resolver", TAG_DNS_LOCAL)
         })
         return config
@@ -341,7 +341,9 @@ object SingBoxConfigManager {
         return JsonObject().apply {
             add("rules", rules)
             addProperty("final", AppConfig.TAG_PROXY)
-            addProperty("auto_detect_interface", true)
+            // No auto_detect_interface: plain child process, no platform
+            // interface monitor, no TUN inbound; the app is excluded from
+            // the VPN so core sockets already bypass the tunnel.
             addProperty("default_domain_resolver", TAG_DNS_LOCAL)
         }
     }
