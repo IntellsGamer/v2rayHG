@@ -207,14 +207,17 @@ object SingBoxConfigManager {
         val domestic = domesticDns?.trim().takeUnless { it.isNullOrEmpty() } ?: AppConfig.DNS_DIRECT
         val servers = JsonArray()
         servers.add(dnsServer(TAG_DNS_REMOTE, remoteDns ?: AppConfig.DNS_PROXY, AppConfig.TAG_PROXY))
-        servers.add(dnsServer(TAG_DNS_DIRECT, domestic, AppConfig.TAG_DIRECT))
+        // No detour for the direct resolvers: dialing without a detour is
+        // already direct, and the core rejects a detour to an empty
+        // direct outbound at start ("detour to an empty direct outbound
+        // makes no sense"), which kills the whole service.
+        servers.add(dnsServer(TAG_DNS_DIRECT, domestic, null))
         // Bootstrap resolver for DNS server hostnames; plain domestic address,
         // dialed directly so resolution never depends on the proxy outbound.
         servers.add(JsonObject().apply {
             addProperty("type", "udp")
             addProperty("tag", TAG_DNS_LOCAL)
             addProperty("server", hostOf(domestic))
-            addProperty("detour", AppConfig.TAG_DIRECT)
         })
         return JsonObject().apply {
             add("servers", servers)
@@ -226,9 +229,11 @@ object SingBoxConfigManager {
     /**
      * Maps one configured DNS address (plain IP/host, `https://` DoH or
      * `tls://` DoT, as accepted by the existing DNS settings) to a sing-box
-     * DNS server object dialed through [detour].
+     * DNS server object dialed through [detour], or directly when [detour]
+     * is null. Never pass the direct outbound tag: the core rejects a
+     * detour to an empty direct outbound at start.
      */
-    private fun dnsServer(tag: String, address: String, detour: String): JsonObject {
+    private fun dnsServer(tag: String, address: String, detour: String?): JsonObject {
         val trimmed = address.trim()
         return JsonObject().apply {
             addProperty("tag", tag)
@@ -255,7 +260,7 @@ object SingBoxConfigManager {
                     portOf(trimmed)?.let { addProperty("server_port", it) }
                 }
             }
-            addProperty("detour", detour)
+            if (detour != null) addProperty("detour", detour)
         }
     }
 

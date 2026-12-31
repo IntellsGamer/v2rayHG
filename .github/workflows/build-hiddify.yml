@@ -128,6 +128,33 @@ jobs:
             echo "check $fixture"
             ../sing-box-check check -c "$fixture"
           done
+          # `check` never starts transports, so start-time rejections
+          # (for example a DNS detour to an empty direct outbound) pass
+          # it and only FATAL on device. Smoke-start the fixtures that
+          # need no network registration and require the mixed inbound
+          # to accept connections. The WARP fixture stays check-only:
+          # its endpoint registers over the network at start.
+          smoke() {
+            fixture="$1"; port="$2"
+            echo "smoke $fixture on $port"
+            ../sing-box-check run -c "$fixture" > smoke.log 2>&1 &
+            pid=$!
+            ok=""
+            for _ in $(seq 1 50); do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then ok=1; break; fi
+              sleep 0.2
+            done
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            if [ -z "$ok" ]; then
+              echo "::error::core did not open inbound $port for $fixture"
+              cat smoke.log
+              exit 1
+            fi
+          }
+          smoke ../.github/check/snell-main.json 10808
+          smoke ../.github/check/snell-speedtest.json 18080
 
   app:
     name: build APK

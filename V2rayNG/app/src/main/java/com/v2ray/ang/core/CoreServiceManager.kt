@@ -45,6 +45,10 @@ object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
+
+    /** Whether [mMsgReceive] is currently registered on the service. */
+    @Volatile
+    private var receiverRegistered = false
     private var currentConfig: ProfileItem? = null
     private var processFinder: XrayProcessFinder? = null
     private var browserDialer: IDialerService? = null
@@ -252,11 +256,7 @@ object CoreServiceManager {
             SingBoxManager.stopAsync()
             runningKind = null
             lastSingBoxTotals = null
-            try {
-                service.unregisterReceiver(mMsgReceive)
-            } catch (_: Exception) {
-                // Receiver was never registered for this attempt.
-            }
+            unregisterReceiverIfRegistered(service)
             MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
             NotificationManager.cancelNotification()
             return false
@@ -280,6 +280,7 @@ object CoreServiceManager {
         mFilter.addAction(Intent.ACTION_SCREEN_OFF)
         mFilter.addAction(Intent.ACTION_USER_PRESENT)
         ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
+        receiverRegistered = true
 
         if (CoreDispatch.coreKindFor(config.configType) == CoreKind.SING_BOX) {
             launchSingBoxCore(service, config)
@@ -407,13 +408,25 @@ object CoreServiceManager {
         MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
         NotificationManager.cancelNotification()
 
+        unregisterReceiverIfRegistered(service)
+
+        return true
+    }
+
+    /**
+     * Unregisters [mMsgReceive] only when a start attempt registered it.
+     * The stop path also runs after a failed start (which already
+     * unregistered) and when nothing ever started; unregistering again
+     * throws "Receiver not registered".
+     */
+    private fun unregisterReceiverIfRegistered(service: Service) {
+        if (!receiverRegistered) return
+        receiverRegistered = false
         try {
             service.unregisterReceiver(mMsgReceive)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to unregister receiver", e)
         }
-
-        return true
     }
 
     /**

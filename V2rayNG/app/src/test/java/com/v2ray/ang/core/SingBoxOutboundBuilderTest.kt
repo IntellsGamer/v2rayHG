@@ -1027,6 +1027,18 @@ class SingBoxOutboundBuilderTest {
                 dnsServers.first { it["tag"].asString == "dns-remote" }["detour"].asString,
                 "$type",
             )
+            // The core FATALs at start on a DNS detour to an empty
+            // direct outbound; direct resolvers carry no detour at all.
+            assertFalse(
+                dnsServers.any { it["detour"]?.asString == "direct" },
+                "dns detour direct $type",
+            )
+            for (tag in listOf("dns-direct", "dns-local")) {
+                assertFalse(
+                    dnsServers.first { it["tag"].asString == tag }.has("detour"),
+                    "$tag detour $type",
+                )
+            }
             assertFalse(
                 dnsServers.any { it["server"]?.asString == "8.8.8.8" },
                 "hardcoded resolver $type",
@@ -1037,6 +1049,32 @@ class SingBoxOutboundBuilderTest {
                     ?.map { it.asJsonObject["tag"].asString } ?: emptyList())
             assertTrue("proxy" in tags, "proxy tag $type: $tags")
         }
+    }
+
+    @Test
+    fun mainConfigDnsHasNoDirectDetour() {
+        // Same start-time rejection as the speedtest shape: the main
+        // config must not detour any DNS server to the direct outbound.
+        val config = SingBoxConfigManager.buildConfig(
+            profile = node(EConfigType.SNELL),
+            socksPort = 10808,
+            proxySharing = false,
+            socksUsername = null,
+            socksPassword = null,
+            udpEnabled = true,
+            bypassLan = true,
+            logLevel = null,
+            remoteDns = null,
+            domesticDns = null,
+            ipv6Enabled = false,
+        )
+        val dnsServers = config.getAsJsonObject("dns")
+            .getAsJsonArray("servers").map { it.asJsonObject }
+        assertFalse(dnsServers.any { it["detour"]?.asString == "direct" })
+        assertEquals(
+            "proxy",
+            dnsServers.first { it["tag"].asString == "dns-remote" }["detour"].asString,
+        )
     }
 
     @Test
