@@ -261,6 +261,6 @@ jobs:
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --title "$RELEASE_TAG" \
-              --notes "Android packages with the Hiddify sing-box core (extra protocols: Snell, Mieru, Sudoku, TrustTunnel, SSH, ShadowQUIC, Juicity, GooseRelay, ShadowTLS, DNSTT, MasterDNS, Soar, Psiphon, Tor, WARP, AmneziaWG, OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale, Bond, Call). Separate application ID (dev.idebugger.v2rayNG), so it installs alongside the upstream app."
+              --notes "Android packages with the Hiddify sing-box core (extra protocols: TUIC, Snell, Mieru, Sudoku, TrustTunnel, SSH, ShadowQUIC, Juicity, GooseRelay, ShadowTLS, DNSTT, MasterDNS, Soar, Psiphon, Tor, WARP, AmneziaWG, OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale, Bond, Call, AnyTLS, Naive). Separate application ID (dev.idebugger.v2rayNG), so it installs alongside the upstream app."
           fi
           gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${apks[@]}"
