@@ -1,0 +1,264 @@
+package com.v2ray.ang.core
+
+import android.content.Context
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.SettingsManager
+import java.net.URI
+
+/**
+ * Generates the sing-box configuration for one profile.
+ *
+ * The core always exposes a single mixed (SOCKS + HTTP) inbound on the
+ * configured SOCKS port. VPN mode reuses the existing hev tun2socks path
+ * feeding that inbound, with this app excluded from the VPN so the core's
+ * own sockets bypass the tunnel; proxy-only mode uses the inbound alone.
+ * No TUN inbound is generated here.
+ *
+ * Routing, DNS and per-app rules beyond the private-address bypass are
+ * intentionally minimal in this skeleton; the Xray configuration path
+ * remains the full-featured one.
+ */
+object SingBoxConfigManager {
+
+    private const val TAG_INBOUND = "mixed-in"
+    private const val TAG_DNS_REMOTE = "dns-remote"
+    private const val TAG_DNS_DIRECT = "dns-direct"
+    private const val TAG_DNS_LOCAL = "dns-local"
+    private const val CLASH_API_LISTEN = "127.0.0.1:9090"
+
+    /**
+     * Builds the configuration for [profile] from current settings.
+     *
+     * @throws IllegalArgumentException when the profile type is not
+     * implemented for the sing-box core yet or its required fields are
+     * missing. The message names the type only, never profile secrets.
+     */
+    fun buildConfig(context: Context, profile: ProfileItem): JsonObject {
+        return buildConfig(
+            profile = profile,
+            socksPort = SettingsManager.getSocksPort(),
+            proxySharing = MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING),
+            socksUsername = SettingsManager.getSocksUsername(),
+            socksPassword = SettingsManager.getSocksPassword(),
+            udpEnabled = MmkvManager.decodeSettingsBool(
+                AppConfig.PREF_SOCKS_ENABLE_UDP,
+                AppConfig.DEFAULT_SOCKS_ENABLE_UDP
+            ),
+            bypassLan = SettingsManager.routingRulesetsBypassLan(),
+            logLevel = MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL),
+            remoteDns = SettingsManager.getRemoteDnsServers().firstOrNull(),
+            domesticDns = SettingsManager.getDomesticDnsServers().firstOrNull(),
+            ipv6Enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED),
+        )
+    }
+
+    internal fun buildConfig(
+        profile: ProfileItem,
+        socksPort: Int,
+        proxySharing: Boolean,
+        socksUsername: String?,
+        socksPassword: String?,
+        udpEnabled: Boolean,
+        bypassLan: Boolean,
+        logLevel: String?,
+        remoteDns: String?,
+        domesticDns: String?,
+        ipv6Enabled: Boolean,
+    ): JsonObject {
+        val result = SingBoxOutboundBuilder.build(profile)
+            ?: throw IllegalArgumentException(
+                "Profile type ${profile.configType} is not supported by the sing-box core yet, " +
+                    "or its required fields are missing"
+            )
+
+        val config = JsonObject()
+        config.add("log", buildLog(logLevel))
+        config.add("dns", buildDns(remoteDns, domesticDns, ipv6Enabled))
+        config.add("inbounds", JsonArray().apply {
+            add(buildMixedInbound(socksPort, proxySharing, socksUsername, socksPassword))
+        })
+        config.add("outbounds", buildOutbounds(result))
+        result.endpoint?.let { endpoint ->
+            config.add("endpoints", JsonArray().apply { add(endpoint) })
+        }
+        config.add("route", buildRoute(udpEnabled, bypassLan))
+        config.add("experimental", JsonObject().apply {
+            add("clash_api", JsonObject().apply {
+                addProperty("external_controller", CLASH_API_LISTEN)
+            })
+        })
+        return config
+    }
+
+    private fun buildLog(logLevel: String?): JsonObject {
+        val level = when (logLevel?.trim()?.lowercase()) {
+            "verbose", "trace" -> "trace"
+            "debug" -> "debug"
+            "info" -> "info"
+            "warn", "warning", null, "" -> "warn"
+            "error" -> "error"
+            "none", "off" -> null
+            else -> "warn"
+        }
+        return JsonObject().apply {
+            if (level == null) {
+                addProperty("disabled", true)
+            } else {
+                addProperty("level", level)
+            }
+            addProperty("timestamp", true)
+        }
+    }
+
+    private fun buildDns(remoteDns: String?, domesticDns: String?, ipv6Enabled: Boolean): JsonObject {
+        val domestic = domesticDns?.trim().takeUnless { it.isNullOrEmpty() } ?: AppConfig.DNS_DIRECT
+        val servers = JsonArray()
+        servers.add(dnsServer(TAG_DNS_REMOTE, remoteDns ?: AppConfig.DNS_PROXY, AppConfig.TAG_PROXY))
+        servers.add(dnsServer(TAG_DNS_DIRECT, domestic, AppConfig.TAG_DIRECT))
+        // Bootstrap resolver for DNS server hostnames; plain domestic address,
+        // dialed directly so resolution never depends on the proxy outbound.
+        servers.add(JsonObject().apply {
+            addProperty("type", "udp")
+            addProperty("tag", TAG_DNS_LOCAL)
+            addProperty("server", hostOf(domestic))
+            addProperty("detour", AppConfig.TAG_DIRECT)
+        })
+        return JsonObject().apply {
+            add("servers", servers)
+            addProperty("final", TAG_DNS_REMOTE)
+            addProperty("strategy", if (ipv6Enabled) "prefer_ipv4" else "ipv4_only")
+        }
+    }
+
+    /**
+     * Maps one configured DNS address (plain IP/host, `https://` DoH or
+     * `tls://` DoT, as accepted by the existing DNS settings) to a sing-box
+     * DNS server object dialed through [detour].
+     */
+    private fun dnsServer(tag: String, address: String, detour: String): JsonObject {
+        val trimmed = address.trim()
+        return JsonObject().apply {
+            addProperty("tag", tag)
+            when {
+                trimmed.startsWith("https://", ignoreCase = true) -> {
+                    val uri = URI(trimmed)
+                    addProperty("type", "https")
+                    addProperty("server", uri.host ?: trimmed)
+                    if (uri.port > 0) addProperty("server_port", uri.port)
+                    val path = uri.rawPath.takeUnless { it.isNullOrEmpty() || it == "/" }
+                    if (path != null) addProperty("path", path)
+                    addProperty("domain_resolver", TAG_DNS_LOCAL)
+                }
+                trimmed.startsWith("tls://", ignoreCase = true) -> {
+                    val uri = URI(trimmed)
+                    addProperty("type", "tls")
+                    addProperty("server", uri.host ?: trimmed)
+                    if (uri.port > 0) addProperty("server_port", uri.port)
+                    addProperty("domain_resolver", TAG_DNS_LOCAL)
+                }
+                else -> {
+                    addProperty("type", "udp")
+                    addProperty("server", hostOf(trimmed))
+                    portOf(trimmed)?.let { addProperty("server_port", it) }
+                }
+            }
+            addProperty("detour", detour)
+        }
+    }
+
+    /** Host part of a plain `host`, `host:port` or `[ipv6]:port` address. */
+    private fun hostOf(address: String): String {
+        val trimmed = address.trim()
+        if (trimmed.startsWith("[")) {
+            return trimmed.substringAfter("[").substringBefore("]")
+        }
+        // A bare IPv6 address contains several colons and no port.
+        if (trimmed.count { it == ':' } != 1) {
+            return trimmed
+        }
+        return trimmed.substringBefore(":")
+    }
+
+    private fun portOf(address: String): Int? {
+        val trimmed = address.trim()
+        val portPart = when {
+            trimmed.startsWith("[") -> trimmed.substringAfter("]:", "")
+            trimmed.count { it == ':' } == 1 -> trimmed.substringAfter(":")
+            else -> ""
+        }
+        return portPart.toIntOrNull()?.takeIf { it in 1..65535 }
+    }
+
+    private fun buildMixedInbound(
+        socksPort: Int,
+        proxySharing: Boolean,
+        socksUsername: String?,
+        socksPassword: String?,
+    ): JsonObject {
+        return JsonObject().apply {
+            addProperty("type", "mixed")
+            addProperty("tag", TAG_INBOUND)
+            // Loopback unless the user enabled proxy sharing, matching the
+            // Xray inbound. hev tun2socks and local apps dial loopback.
+            addProperty("listen", if (proxySharing) "0.0.0.0" else AppConfig.LOOPBACK)
+            addProperty("listen_port", socksPort)
+            if (!socksUsername.isNullOrEmpty() && !socksPassword.isNullOrEmpty()) {
+                add("users", JsonArray().apply {
+                    add(JsonObject().apply {
+                        addProperty("username", socksUsername)
+                        addProperty("password", socksPassword)
+                    })
+                })
+            }
+        }
+    }
+
+    private fun buildOutbounds(result: SingBoxOutboundResult): JsonArray {
+        return JsonArray().apply {
+            result.outbound?.let { add(it) }
+            result.extraOutbounds.forEach { add(it) }
+            add(JsonObject().apply {
+                addProperty("type", "direct")
+                addProperty("tag", AppConfig.TAG_DIRECT)
+            })
+            add(JsonObject().apply {
+                addProperty("type", "block")
+                addProperty("tag", AppConfig.TAG_BLOCKED)
+            })
+        }
+    }
+
+    private fun buildRoute(udpEnabled: Boolean, bypassLan: Boolean): JsonObject {
+        val rules = JsonArray()
+        rules.add(JsonObject().apply {
+            addProperty("action", "sniff")
+        })
+        rules.add(JsonObject().apply {
+            addProperty("protocol", "dns")
+            addProperty("action", "hijack-dns")
+        })
+        if (bypassLan) {
+            rules.add(JsonObject().apply {
+                addProperty("ip_is_private", true)
+                addProperty("outbound", AppConfig.TAG_DIRECT)
+            })
+        }
+        if (!udpEnabled) {
+            // The mixed inbound has no UDP toggle; enforce the setting here.
+            rules.add(JsonObject().apply {
+                addProperty("network", "udp")
+                addProperty("outbound", AppConfig.TAG_BLOCKED)
+            })
+        }
+        return JsonObject().apply {
+            add("rules", rules)
+            addProperty("final", AppConfig.TAG_PROXY)
+            addProperty("auto_detect_interface", true)
+            addProperty("default_domain_resolver", TAG_DNS_LOCAL)
+        }
+    }
+}

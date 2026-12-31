@@ -70,7 +70,14 @@ data class ProfileItem(
 
     var browserDialerMode: String? = null,
 
-    ) {
+    /**
+     * Protocol-specific options for sing-box profile types, encoded as a JSON
+     * object string. Keys mirror the desktop fork's ProtocolExtra field names
+     * (for example "SnellVersion"). Null for profiles that do not use it;
+     * older stored profiles without the field deserialize as null.
+     */
+    var singBoxExtra: String? = null,
+) {
     companion object {
         fun create(configType: EConfigType): ProfileItem {
             return ProfileItem(configType = configType)
