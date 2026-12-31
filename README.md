@@ -4,25 +4,29 @@
 
 [![Release](https://img.shields.io/github/v/release/IntellsGamer/v2rayNG?logo=github&label=Release)](https://github.com/IntellsGamer/v2rayNG/releases)
 [![Downloads](https://img.shields.io/github/downloads/IntellsGamer/v2rayNG/latest/total?logo=github&label=Downloads)](https://github.com/IntellsGamer/v2rayNG/releases)
+
+[![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=fff)](https://github.com/IntellsGamer/v2rayNG/releases)
 [![API](https://img.shields.io/badge/API-24%2B-yellow.svg?style=flat)](https://developer.android.com/about/versions/lollipop)
-[![Kotlin Version](https://img.shields.io/badge/Kotlin-2.4.0-blue.svg)](https://kotlinlang.org)
 
 ---
 
 ## About this fork
 
 This fork keeps everything v2rayNG is known for, the profile manager,
-routing rules, DNS control, subscriptions and speed tests, and wires in
-the [Hiddify sing-box core](https://github.com/hiddify/hiddify-sing-box)
+routing rules, DNS control, subscriptions, per-app proxy and speed
+tests, and wires in the
+[Hiddify sing-box core](https://github.com/hiddify/hiddify-sing-box)
 so the protocols Hiddify supports but stock v2rayNG does not work as
 first-class profiles here too. It is the Android counterpart of the
 [desktop v2rayN fork](https://github.com/IntellsGamer/v2rayN), and
-profiles move between the two by share link.
+profiles move between the two by share link: the link formats below
+mirror the desktop client's, so a profile exported on one imports on
+the other.
 
 The interface is the classic Views/XML UI of upstream v2rayNG 2.2.6,
-kept as-is; the extra protocols and the second core are grafted
-underneath it. MASQUE and custom-outbound profiles are also supported
-on the Xray core.
+kept as-is on purpose; the extra protocols and the second core are
+grafted underneath it. MASQUE and custom-outbound profiles are also
+supported on the Xray core.
 
 **It installs alongside stock v2rayNG.** The application ID is
 `dev.idebugger.v2rayNG`, so this fork and the upstream app coexist on
@@ -59,54 +63,126 @@ one device with separate profiles and settings; nothing is overwritten.
 | AnyTLS | `anytls://` | Password, SNI, insecure toggle |
 | Naive | `naive://` / `naive+https://` / `naive+quic://` | Username/password, QUIC mode with congestion control, UDP-over-TCP |
 
-All 26 types import from share links and subscriptions, export back to
-share links, and can be added and edited manually in the app, including
-the protocol-specific fields. Real-delay tests cover them too: a
-short-lived sing-box instance is started per test and the delay URL is
-fetched through it, with DNS resolved through the profile itself and no
-TCP pre-check, so UDP-only, serverless and DNS-tunnel types measure
-correctly.
+ShadowTLS carries another protocol inside its TLS handshake, so a
+ShadowTLS profile holds both layers: the ShadowTLS password, version
+and handshake SNI, plus the inner Shadowsocks method and password.
+There is no standard ShadowTLS share link, so this client reads and
+writes the same form as the desktop fork,
+`shadowtls://<shadowtls-password>@host:port?version=3&sni=example.com&inner-method=2022-blake3-aes-128-gcm&inner-password=<inner-password>#name`.
 
-### How the sing-box core runs
+DNSTT, MasterDNS and Soar are DNS tunnels: the profile address is the
+tunnel domain, and a comma-separated resolver list (or `auto` for
+resolver discovery) says which DNS servers carry the tunnel queries.
+Psiphon, Tor, WARP and Tailscale are serverless: there is no server
+address to fill in, the core joins the network itself (WARP registers
+a free account automatically; a WARP+ license key is optional), and
+their state lives in per-profile folders in the app's private storage.
+AmneziaWG, OpenVPN, OpenConnect, IKEv2, SSTP and Tailscale run as
+sing-box endpoints; pasted AmneziaWG `.conf` text and `.ovpn` profiles
+import directly, and `ovpn://` links carry a whole `.ovpn` profile
+base64url-encoded. Bond splits every connection over several leg
+profiles at once, and Call carries traffic inside a video call on a
+conferencing service; the Call join link is the tunnel key, so treat
+a Call profile as a secret. Full link-format details are documented
+in the [desktop fork's README](https://github.com/IntellsGamer/v2rayN#added-protocols),
+and the formats are identical here.
 
-Xray profiles keep running on the in-process Xray core exactly as
-upstream. A sing-box profile instead starts the bundled sing-box core
-as a child process of the app's daemon, configured with a mixed
-SOCKS/HTTP inbound on the same local SOCKS port the Xray path uses.
-VPN mode feeds that inbound through the existing hev tun2socks tunnel
-(forced on for sing-box profiles, since this core gets no TUN
-interface), proxy-only mode uses the inbound alone, and root mode's
-hev instance forwards to the same port, so all three run modes work
-with every protocol. Stopping, restarting and switching profiles stop
-and start the process with the session, the speed notification reads
-the core's clash API totals, and the current-server delay test fetches
-through the running inbound.
+Every added protocol works everywhere the built-in ones do:
 
-The core runs as a child process rather than an embedded library on
-purpose. The available gomobile wrappers pin an older core and a forked
-gomobile toolchain, their APIs have since moved, their protocol
-registries omit most of the protocols above, and a gomobile AAR would
-collide with the Xray core's own Go runtime in the same process
-(duplicate `libgojni.so` / `go.Seq`). A child process keeps the full
-upstream core, at its current version, with no such collision.
+- **Manual add**: an entry for every protocol above in the add menu,
+  with full editor fields for its protocol-specific options
+- **Import**: clipboard import, QR scan and subscription updates
+  (plain or base64) all recognize the new share links instead of
+  dropping them
+- **Export**: share-link and QR generation for every added protocol
+- **Real-delay ping**: a short-lived sing-box instance is started per
+  test and the delay URL is fetched through it, so UDP-only,
+  serverless and DNS-tunnel types measure correctly
+- **Routing and DNS**: profiles run through the same routing rules,
+  DNS settings, per-app proxy and groups/chains as any other profile
+
+### Bundled cores
+
+This is a dual-core client. Xray profiles keep running on the
+in-process Xray core exactly as upstream. A sing-box profile instead
+starts the bundled Hiddify sing-box core (built from source in CI,
+shipped per ABI as a native library) as a child process of the app,
+configured with a mixed SOCKS/HTTP inbound on the same local port the
+Xray path uses. VPN mode feeds that inbound through the existing hev
+tun2socks tunnel (forced on for sing-box profiles, since this core
+gets no TUN interface), proxy-only mode uses the inbound alone, and
+root mode's hev instance forwards to the same port, so all three run
+modes work with every protocol. Switching profiles stops the other
+core, the speed notification reads the sing-box core's clash API
+totals, and activation waits for the inbound to accept connections
+and surfaces the core log in the app if it does not.
+
+The sing-box core runs as a child process rather than an embedded
+library on purpose. The available gomobile wrappers, including
+NekoBox's libcore (evaluated for this), pin an older core and a
+forked gomobile toolchain, their protocol registries omit most of the
+protocols above, and a gomobile AAR would collide with the Xray
+core's own Go runtime in the same process (duplicate `libgojni.so` /
+`go.Seq`). A child process keeps the full core, at its current
+version, with no such collision.
+
+### Known limits
+
+- Interactive sign-in flows cannot run inside a profile: OpenConnect
+  SSO/browser authentication, IKEv2 certificate enrollment and
+  Tailscale browser login must happen elsewhere first; the profile
+  then carries the resulting cookie, certificate/key, or auth key.
+- Tor bridges that need a transport plugin (for example obfs4)
+  require the plugin to be provided; the embedded Tor alone covers
+  direct and built-in bridge modes.
+- MASQUE profiles run on the Xray core and are less exercised than
+  the other types.
+- The Call tunnel is experimental in the core and much slower than a
+  normal proxy; choose a normal profile whenever one works.
 
 ---
 
 ## Download / 下载
 
-Download the latest release of this fork here:
+Download the latest release here:
 
-在这里下载本分支的最新版本：
+在这里下载最新版本：
 
 [https://github.com/IntellsGamer/v2rayNG/releases](https://github.com/IntellsGamer/v2rayNG/releases)
 
+Pick the APK for your device's CPU architecture. Most phones are
+**arm64-v8a**; if unsure, that is the one to try first.
+
+| APK | For |
+| --- | --- |
+| `v2rayNG_<version>_arm64-v8a.apk` | Most modern phones (64-bit ARM) |
+| `v2rayNG_<version>_armeabi-v7a.apk` | Older 32-bit ARM devices |
+| `v2rayNG_<version>_x86_64.apk` | 64-bit x86 emulators and Chromebooks |
+| `v2rayNG_<version>_x86.apk` | 32-bit x86 emulators |
+| `v2rayNG_<version>_universal.apk` | All architectures in one file, much larger |
+
+Each release is signed with the same key, so a new version installs
+over the previous one in place, keeping profiles and settings. The
+`-fdroid` APKs are the same code in the F-Droid flavor: application ID
+suffix `.fdroid` (installs as a separate app again), matching label
+and shortcuts, and its own version-code range. Pick one flavor and
+stay on it; the two do not update over each other.
+
 > [!TIP]
-> v2rayNG is the mobile version. For the desktop version, please visit the v2rayN fork \
-> v2rayNG 是手机版，电脑版请访问 v2rayN 分支
+> v2rayHG is the mobile version. For the desktop version, please visit the v2rayN fork \
+> v2rayHG 是手机版，电脑版请访问 v2rayN 分支
 >
 > https://github.com/IntellsGamer/v2rayN
 
 ---
+
+## Documentation / 使用文档
+
+General usage is unchanged from upstream v2rayNG; see the
+[upstream wiki](https://github.com/2dust/v2rayNG/wiki) for usage guides
+and configuration details. Fork-specific changes are described above,
+and issues with this fork belong in
+[this repository's issue tracker](https://github.com/IntellsGamer/v2rayNG/issues).
 
 ### Geoip and Geosite
 
@@ -115,62 +191,39 @@ Download the latest release of this fork here:
 - latest official [domain list](https://github.com/Loyalsoldier/v2ray-rules-dat) and [ip list](https://github.com/Loyalsoldier/geoip) can be imported manually
 - possible to use a third-party dat file in the same folder, like [h2y](https://guide.v2fly.org/routing/sitedata.html#%E5%A4%96%E7%BD%AE%E7%9A%84%E5%9F%9F%E5%90%8D%E6%96%87%E4%BB%B6)
 
-More in the upstream [wiki](https://github.com/2dust/v2rayNG/wiki)
+---
 
-### Geoip 与 Geosite
+## Supported Platforms / 支持平台
 
-- geoip.dat 和 geosite.dat 文件位于 `Android/data/dev.idebugger.v2rayNG/files/assets`（部分设备路径可能不同）
-- 下载功能将获取该 [仓库](https://github.com/Loyalsoldier/v2ray-rules-dat) 中的增强版本（注意：此功能需要一个可用的代理）
-- 最新官方 [域名列表](https://github.com/Loyalsoldier/v2ray-rules-dat) 和 [IP 列表](https://github.com/Loyalsoldier/geoip) 可手动导入
-- 也可在同一文件夹中使用第三方 dat 文件，例如 [h2y](https://guide.v2fly.org/routing/sitedata.html#%E5%A4%96%E7%BD%AE%E7%9A%84%E5%9F%9F%E5%90%8D%E6%96%87%E4%BB%B6)
+| Platform / 平台 | arm64-v8a | armeabi-v7a | x86_64 | x86 |
+| --- | --- | --- | --- | --- |
+| Android 7.0+ (API 24+) | ✅ | ✅ | ✅ | ✅ |
 
-更多内容请见上游 [wiki](https://github.com/2dust/v2rayNG/wiki)
+Every APK bundles both cores for its architecture: the Xray core and
+the Hiddify sing-box core. The universal APK bundles all four
+architectures.
 
 ---
 
-## Development guide / 开发指南
+## Build from source
 
-### Note
-
-- Android project under the V2rayNG folder can be compiled directly in Android Studio, or using the Gradle wrapper. But the v2ray core inside the aar is (probably) outdated.
-- The aar can be compiled from the Golang project [AndroidLibV2rayLite](https://github.com/2dust/AndroidLibV2rayLite) or [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite). For a quick start, read the guides for [Go Mobile](https://github.com/golang/go/wiki/Mobile) and [Makefiles for Go Developers](https://tutorialedge.net/golang/makefiles-for-go-developers/).
-- v2rayNG can run on Android Emulators. For WSA, VPN permission needs to be granted via `appops set [package name] ACTIVATE_VPN allow`.
-
-### 提示
-
-- V2rayNG 文件夹下的 Android 项目可直接在 Android Studio 中编译，或使用 Gradle wrapper 编译。但 aar 内置的 v2ray core（可能）已过时。
-- aar 可由 Golang 项目 [AndroidLibV2rayLite](https://github.com/2dust/AndroidLibV2rayLite) 或 [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) 编译而成。快速入门可参考 [Go Mobile](https://github.com/golang/go/wiki/Mobile) 指南和 [Makefiles for Go Developers](https://tutorialedge.net/golang/makefiles-for-go-developers/)。
-- v2rayNG 可在 Android 模拟器上运行。对于 WSA，需要通过 `appops set [package name] ACTIVATE_VPN allow` 授予 VPN 权限。
-
----
-
-
-## GPG Verification / GPG 签名校验
-
-Fork release files are signed with GPG to verify authenticity and integrity, helping prevent mirror, ISP, or CDN hijacking. Each release carries a detached `.sig` per APK and the public key as `v2rayN-public-key.asc`.
-
-本分支的发布文件已使用 GPG 签名，可用于校验文件真实性与完整性，预防镜像站、运营商或 CDN 劫持。每个发布都附带每个 APK 的分离签名 `.sig` 和公钥文件 `v2rayN-public-key.asc`。
+Releases are built by the `build-hiddify.yml` GitHub Actions workflow:
+it compiles the Hiddify sing-box core from source for every ABI,
+verifies generated configs for the added protocols against that exact
+core (including starting it), runs the unit tests, builds and signs
+the APKs, and publishes the release. The Android project under the
+`V2rayNG` folder also compiles directly in Android Studio or with the
+Gradle wrapper; the sing-box core binary for each ABI must be placed
+under the app's `jniLibs` first, as the workflow does. The Xray core
+AAR comes from
+[AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite).
 
 ---
 
 ## Credits
 
-- Upstream [v2rayNG](https://github.com/2dust/v2rayNG) by 2dust: the app this fork is built on.
-- [Hiddify](https://github.com/hiddify/hiddify-sing-box): the sing-box core fork bundled for the added protocols, and the protocol coverage this fork mirrors.
-- [sing-box](https://github.com/SagerNet/sing-box) by SagerNet and [Xray-core](https://github.com/XTLS/Xray-core): the two cores.
-
-## License
-
-GPL-3.0, same as upstream v2rayNG. See [LICENSE](LICENSE).
-
----
-
-## Community / 社区 (upstream)
-
-Telegram Group / Telegram 群组：
-
-[https://t.me/v2rayN](https://t.me/v2rayN)
-
-Telegram Channel / Telegram 频道：
-
-[https://t.me/github_2dust](https://t.me/github_2dust)
+Fork of [v2rayNG](https://github.com/2dust/v2rayNG) by 2dust, with the
+[Hiddify sing-box core](https://github.com/hiddify/hiddify-sing-box)
+bundled. [sing-box](https://github.com/SagerNet/sing-box) by SagerNet
+and [Xray-core](https://github.com/XTLS/Xray-core) are the two cores.
+Licensed under GPL-3.0, same as upstream. See [LICENSE](LICENSE).
