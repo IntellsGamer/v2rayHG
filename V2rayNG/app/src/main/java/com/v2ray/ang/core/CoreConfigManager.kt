@@ -253,7 +253,7 @@ object CoreConfigManager {
             LogUtil.w(AppConfig.TAG, "NORMAL resolved outbound '${resolvedOutbound.tag}' has empty resolvedProfiles, skipping")
             return
         }
-        val outbound = convertProfile2Outbound(profile) ?: run {
+        val outbound = convertProfile2Outbound(profile, resolvedOutbound.guid) ?: run {
             LogUtil.w(AppConfig.TAG, "Could not convert NORMAL resolved outbound '${resolvedOutbound.tag}' profile to outbound, skipping")
             return
         }
@@ -1052,7 +1052,20 @@ object CoreConfigManager {
     /**
      * Convert one profile object into one outbound object.
      */
-    private fun convertProfile2Outbound(profileItem: ProfileItem): V2rayConfig.OutboundBean? {
+    private fun convertProfile2Outbound(
+        profileItem: ProfileItem,
+        guid: String? = null,
+    ): V2rayConfig.OutboundBean? {
+        if (profileItem.configType == EConfigType.CUSTOM_OUTBOUND) {
+            val rawGuid = guid ?: MmkvManager.decodeAllServerList().firstOrNull { id ->
+                val candidate = MmkvManager.decodeServerConfig(id)
+                candidate?.configType == EConfigType.CUSTOM_OUTBOUND &&
+                        candidate.remarks == profileItem.remarks
+            }
+            return rawGuid
+                ?.let { MmkvManager.decodeServerRaw(it) }
+                ?.let { JsonUtil.fromJsonSafe(it, V2rayConfig.OutboundBean::class.java) }
+        }
         return CoreOutboundBuilder.convert(profileItem)
     }
 

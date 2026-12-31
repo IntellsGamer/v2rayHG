@@ -16,6 +16,8 @@ data class CoreConfigContext(
         val profile: ProfileItem,
         val resolvedProfiles: List<ProfileItem>,
         val resolvedType: CoreResolvedType,
+        /** Storage GUID of [profile] when known; custom-outbound raw text is keyed by it. */
+        val guid: String? = null,
     )
 
     data class RoutingDomainRule(

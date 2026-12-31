@@ -36,7 +36,7 @@ object CoreConfigContextBuilder {
         }
 
         // Step 1: Resolve the main outbound (always tag = TAG_PROXY).
-        val primaryResolvedOutbound = resolveOutbound(AppConfig.TAG_PROXY, config) ?: run {
+        val primaryResolvedOutbound = resolveOutbound(AppConfig.TAG_PROXY, config, guid) ?: run {
             LogUtil.e(AppConfig.TAG, "Failed to resolve main outbound for '${config.remarks}'")
             return null
         }
@@ -58,7 +58,11 @@ object CoreConfigContextBuilder {
      *
      * Custom profiles are ignored at this stage and produce no entry.
      */
-    private fun resolveOutbound(tag: String, profile: ProfileItem): CoreConfigContext.ResolvedOutbound? {
+    private fun resolveOutbound(
+        tag: String,
+        profile: ProfileItem,
+        guid: String? = null,
+    ): CoreConfigContext.ResolvedOutbound? {
         if (profile.configType == EConfigType.CUSTOM) {
             return null
         }
@@ -75,6 +79,8 @@ object CoreConfigContextBuilder {
                 Pair(chainProfiles, type)
             }
 
+            EConfigType.CUSTOM_OUTBOUND -> Pair(listOf(profile), CoreResolvedType.NORMAL)
+
             else -> {
                 val chainProfiles = resolveProxyChainProfilesFromGroup(profile)
                 val type = if (chainProfiles.size <= 1) CoreResolvedType.NORMAL else CoreResolvedType.PROXYCHAIN
@@ -87,6 +93,7 @@ object CoreConfigContextBuilder {
             profile = profile,
             resolvedProfiles = resolvedProfiles,
             resolvedType = resolvedType,
+            guid = guid,
         )
     }
 
