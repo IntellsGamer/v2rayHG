@@ -15,10 +15,14 @@ import java.util.concurrent.TimeUnit
  * Real-delay measurement through a sing-box mixed inbound.
  *
  * The delay test URL is fetched through the inbound on loopback, so the
- * measured time covers the full outbound path. Without inbound
- * credentials the request goes through SOCKS5; with credentials it uses
- * the same inbound as an HTTP proxy, because the JDK SOCKS client cannot
- * carry per-connection credentials. Both hit the same mixed inbound.
+ * measured time covers the full outbound path. The mixed inbound is
+ * always used as an HTTP proxy (CONNECT), never SOCKS5: OkHttp resolves
+ * the target hostname with the system resolver before a SOCKS5 connect,
+ * so on a network with poisoned or blocked system DNS the test dies
+ * locally before the core is reached. CONNECT hands the hostname to the
+ * core, which resolves it with the generated DNS configuration, the
+ * same division of labor as an in-process urlTest dialing through the
+ * router.
  *
  * All entry points block and must be called off the main thread.
  */
@@ -71,7 +75,7 @@ object SingBoxDelay {
         val httpUrl = url.toHttpUrlOrNull() ?: return -1L
         val hasCredentials = !username.isNullOrEmpty() && !password.isNullOrEmpty()
         val proxy = Proxy(
-            if (hasCredentials) Proxy.Type.HTTP else Proxy.Type.SOCKS,
+            Proxy.Type.HTTP,
             InetSocketAddress(AppConfig.LOOPBACK, socksPort)
         )
         val client = OkHttpClient.Builder()
@@ -120,7 +124,10 @@ object SingBoxDelay {
                 }
             }
         } catch (e: Exception) {
-            LogUtil.w(AppConfig.TAG, "sing-box delay test failed: ${e.message}")
+            LogUtil.w(
+                AppConfig.TAG,
+                "sing-box delay test failed: ${e.javaClass.simpleName}: ${e.message}"
+            )
             -1L
         }
     }

@@ -45,11 +45,26 @@ object SingBoxManager {
     class SingBoxInstance internal constructor(
         private val coreProcess: Process,
         val slot: Int,
+        private val logFile: File,
     ) {
         fun isRunning(): Boolean = isAlive(coreProcess)
 
         /** Stops this instance, escalating to a forced kill after a grace period. */
         fun stop() = terminate(coreProcess)
+
+        /**
+         * Last lines of core output, for failure diagnostics. Core logs
+         * name servers and errors but never profile credentials.
+         */
+        fun logTail(maxLines: Int = 20): String = try {
+            if (logFile.isFile) {
+                logFile.readLines().takeLast(maxLines).joinToString("\n")
+            } else {
+                ""
+            }
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     private fun binaryFile(context: Context): File =
@@ -89,7 +104,7 @@ object SingBoxManager {
     fun startEphemeral(context: Context, configJson: String, slot: Int): SingBoxInstance? {
         val dir = File(workDir(context), "speedtest-$slot")
         val started = launch(context, configJson, dir, appendLog = false) ?: return null
-        return SingBoxInstance(started, slot)
+        return SingBoxInstance(started, slot, File(dir, LOG_FILE_NAME))
     }
 
     /**

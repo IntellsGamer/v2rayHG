@@ -111,12 +111,12 @@ object SingBoxConfigManager {
             addProperty("level", "warn")
             addProperty("timestamp", true)
         })
-        // Same DNS as the running config: remote resolver through the
-        // proxy outbound, domestic bootstrap direct. A hardcoded foreign
-        // UDP resolver dialed direct is poisoned or blocked on filtered
-        // networks, which made every delay test fail before the outbound
-        // was even reached.
-        config.add("dns", buildDns(remoteDns, domesticDns, ipv6Enabled))
+        // Test DNS final is the domestic resolver dialed direct, not the
+        // remote resolver through the proxy: the measurement must not
+        // depend on a DoH exchange inside the tunnel being tested, and
+        // the profile server hostname resolves through the same direct
+        // path. The remote server stays defined for completeness.
+        config.add("dns", buildDns(remoteDns, domesticDns, ipv6Enabled, TAG_DNS_DIRECT))
         config.add("inbounds", JsonArray().apply {
             add(JsonObject().apply {
                 addProperty("type", "mixed")
@@ -198,7 +198,12 @@ object SingBoxConfigManager {
         }
     }
 
-    private fun buildDns(remoteDns: String?, domesticDns: String?, ipv6Enabled: Boolean): JsonObject {
+    private fun buildDns(
+        remoteDns: String?,
+        domesticDns: String?,
+        ipv6Enabled: Boolean,
+        finalTag: String = TAG_DNS_REMOTE,
+    ): JsonObject {
         val domestic = domesticDns?.trim().takeUnless { it.isNullOrEmpty() } ?: AppConfig.DNS_DIRECT
         val servers = JsonArray()
         servers.add(dnsServer(TAG_DNS_REMOTE, remoteDns ?: AppConfig.DNS_PROXY, AppConfig.TAG_PROXY))
@@ -213,7 +218,7 @@ object SingBoxConfigManager {
         })
         return JsonObject().apply {
             add("servers", servers)
-            addProperty("final", TAG_DNS_REMOTE)
+            addProperty("final", finalTag)
             addProperty("strategy", if (ipv6Enabled) "prefer_ipv4" else "ipv4_only")
         }
     }

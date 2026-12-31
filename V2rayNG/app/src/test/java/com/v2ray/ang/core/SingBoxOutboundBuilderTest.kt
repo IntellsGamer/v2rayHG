@@ -1015,10 +1015,11 @@ class SingBoxOutboundBuilderTest {
                 config.getAsJsonObject("route").has("auto_detect_interface"),
                 "auto_detect_interface $type",
             )
-            // DNS must resolve through the proxy, never a hardcoded
-            // foreign UDP resolver dialed direct.
+            // Test DNS final is the domestic resolver dialed direct, so
+            // the measurement never depends on DNS inside the tunnel
+            // being tested; never a hardcoded foreign UDP resolver.
             val dns = config.getAsJsonObject("dns")
-            assertEquals("dns-remote", dns["final"].asString, "$type")
+            assertEquals("dns-direct", dns["final"].asString, "$type")
             val dnsServers = dns.getAsJsonArray("servers")
                 .map { it.asJsonObject }
             assertEquals(

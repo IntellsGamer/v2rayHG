@@ -171,14 +171,25 @@ class RealPingWorkerService(
                 // Core startup (network joins for serverless types) shares
                 // the test timeout budget with the fetch itself.
                 if (!SingBoxDelay.waitForPort(port, timeoutMs) { started.isRunning() }) {
-                    LogUtil.w(AppConfig.TAG, "sing-box delay test: inbound port never opened")
+                    LogUtil.w(
+                        AppConfig.TAG,
+                        "sing-box delay test: inbound port never opened; core log:\n" +
+                            started.logTail()
+                    )
                     return@runSingBox retFailure
                 }
-                SingBoxDelay.measureDelay(
+                val delay = SingBoxDelay.measureDelay(
                     socksPort = port,
                     url = SettingsManager.getDelayTestUrl(),
                     timeoutMs = timeoutMs,
                 )
+                if (delay <= 0) {
+                    LogUtil.w(
+                        AppConfig.TAG,
+                        "sing-box delay test failed; core log:\n" + started.logTail()
+                    )
+                }
+                delay
             } catch (e: Exception) {
                 LogUtil.w(AppConfig.TAG, "sing-box delay test failed: ${e.message}")
                 retFailure
