@@ -663,7 +663,7 @@ object SingBoxOutboundBuilder {
         val obfsPassword = profile.obfsPassword?.trim().takeUnless { it.isNullOrEmpty() }
             ?: str(extra, "SalamanderPass", "obfs_password")
         if (obfsPassword != null) {
-            val isGecko = profile.isGeckoObfs()
+            val isGecko = profile.obfs.equals("gecko", ignoreCase = true)
                 || !str(extra, "GeckoMinPacketSize").isNullOrEmpty()
                 || !str(extra, "GeckoMaxPacketSize").isNullOrEmpty()
             val obfs = JsonObject()
