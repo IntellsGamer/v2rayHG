@@ -32,6 +32,26 @@ object SingBoxManager {
     @Volatile
     private var process: Process? = null
 
+    /**
+     * Instance handed to [stopAsync] and still exiting. A following [start]
+     * waits for it (bounded) so the old process cannot still hold the
+     * inbound port when the new one binds, and the async stop can never
+     * kill a newer instance because it captured this exact process.
+     */
+    @Volatile
+    private var stoppingProcess: Process? = null
+
+    /** Handle for an ephemeral core started by [startEphemeral]. */
+    class SingBoxInstance internal constructor(
+        private val coreProcess: Process,
+        val slot: Int,
+    ) {
+        fun isRunning(): Boolean = isAlive(coreProcess)
+
+        /** Stops this instance, escalating to a forced kill after a grace period. */
+        fun stop() = terminate(coreProcess)
+    }
+
     private fun binaryFile(context: Context): File =
         File(context.applicationInfo.nativeLibraryDir, BINARY_NAME)
 
@@ -50,22 +70,48 @@ object SingBoxManager {
     @Synchronized
     fun start(context: Context, configJson: String): Boolean {
         stopLocked()
+        waitForStoppingLocked()
+        val started = launch(context, configJson, workDir(context), appendLog = true)
+        process = started
+        if (started != null) {
+            LogUtil.i(AppConfig.TAG, "sing-box core started")
+        }
+        return started != null
+    }
 
+    /**
+     * Starts an independent core instance for a real-delay test in its own
+     * `speedtest-<slot>` work directory (separate config and log files), so
+     * several tests can run concurrently without touching the main core.
+     * The caller owns the returned instance and must [SingBoxInstance.stop]
+     * it. Returns null when the process could not start or exited at once.
+     */
+    fun startEphemeral(context: Context, configJson: String, slot: Int): SingBoxInstance? {
+        val dir = File(workDir(context), "speedtest-$slot")
+        val started = launch(context, configJson, dir, appendLog = false) ?: return null
+        return SingBoxInstance(started, slot)
+    }
+
+    /**
+     * Writes [configJson] into [dir] and launches the core with it,
+     * draining output to the log file there. Returns the live process, or
+     * null when the binary is missing, the directory cannot be created, or
+     * the process exited during start. The configuration is never logged.
+     */
+    private fun launch(context: Context, configJson: String, dir: File, appendLog: Boolean): Process? {
         val binary = binaryFile(context)
         if (!binary.isFile) {
             LogUtil.e(AppConfig.TAG, "sing-box start failed: $BINARY_NAME not found in native library dir")
-            return false
+            return null
         }
         if (!binary.canExecute() && !binary.setExecutable(true, true)) {
             LogUtil.e(AppConfig.TAG, "sing-box start failed: $BINARY_NAME is not executable")
-            return false
+            return null
         }
-
-        val dir = workDir(context)
         return try {
             if (!dir.isDirectory && !dir.mkdirs()) {
                 LogUtil.e(AppConfig.TAG, "sing-box start failed: cannot create work directory")
-                return false
+                return null
             }
             val configFile = File(dir, CONFIG_FILE_NAME)
             configFile.writeText(configJson)
@@ -75,23 +121,19 @@ object SingBoxManager {
                 .redirectErrorStream(true)
                 .apply { environment()["HOME"] = dir.absolutePath }
                 .start()
-            process = started
-            drainOutputToLog(started, File(dir, LOG_FILE_NAME))
+            drainOutputToLog(started, File(dir, LOG_FILE_NAME), appendLog)
             if (isAlive(started)) {
-                LogUtil.i(AppConfig.TAG, "sing-box core started")
-                true
+                started
             } else {
                 LogUtil.e(
                     AppConfig.TAG,
                     "sing-box core exited during start with code ${started.exitValue()}; see $LOG_FILE_NAME"
                 )
-                process = null
-                false
+                null
             }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "sing-box start failed", e)
-            process = null
-            false
+            null
         }
     }
 
@@ -100,10 +142,10 @@ object SingBoxManager {
      * required even without the file: an undrained pipe fills up and blocks
      * the core. The thread ends when the process exits and closes its output.
      */
-    private fun drainOutputToLog(core: Process, logFile: File) {
+    private fun drainOutputToLog(core: Process, logFile: File, append: Boolean) {
         Thread({
             try {
-                FileOutputStream(logFile, true).use { output ->
+                FileOutputStream(logFile, append).use { output ->
                     core.inputStream.copyTo(output)
                 }
             } catch (e: Exception) {
@@ -132,9 +174,51 @@ object SingBoxManager {
         stopLocked()
     }
 
+    /**
+     * Stops the child process on a background thread so service teardown on
+     * the main thread never blocks on process exit. The captured instance
+     * is the only one stopped; a core started afterwards is unaffected, and
+     * that [start] waits (bounded) for this instance to release its port.
+     */
+    fun stopAsync() {
+        val current: Process
+        synchronized(this) {
+            current = process ?: return
+            process = null
+            stoppingProcess = current
+        }
+        Thread({
+            terminate(current)
+            synchronized(this) {
+                if (stoppingProcess === current) {
+                    stoppingProcess = null
+                }
+            }
+        }, "singbox-stop").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     private fun stopLocked() {
         val current = process ?: return
         process = null
+        terminate(current)
+    }
+
+    /** Bounded wait for an instance handed to [stopAsync] to exit. */
+    private fun waitForStoppingLocked() {
+        val stopping = stoppingProcess ?: return
+        if (!waitForExit(stopping, STOP_TIMEOUT_MS)) {
+            destroyForcibly(stopping)
+            waitForExit(stopping, STOP_TIMEOUT_MS)
+        }
+        if (stoppingProcess === stopping) {
+            stoppingProcess = null
+        }
+    }
+
+    private fun terminate(current: Process) {
         try {
             current.destroy()
             if (!waitForExit(current, STOP_TIMEOUT_MS)) {

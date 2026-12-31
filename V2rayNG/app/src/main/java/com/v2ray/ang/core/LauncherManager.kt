@@ -85,7 +85,10 @@ object LauncherManager {
                 error(context.getString(R.string.toast_config_file_invalid))
             }
 
+        // Sing-box types validate in their config builder; several are
+        // serverless and have no server address to check here.
         if (!config.configType.isComplexType()
+            && !config.configType.isSingBoxType()
             && !Utils.isValidUrl(config.server)
             && !Utils.isPureIpAddress(config.server.orEmpty())
         ) {

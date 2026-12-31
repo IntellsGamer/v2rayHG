@@ -57,6 +57,18 @@ object CoreServiceManager {
     @Volatile
     private var isReloading = false
 
+    /**
+     * Core serving the current session, null when stopped. The daemon
+     * process is the authority: for sing-box this tracks the child process
+     * owned by [SingBoxManager] in this process.
+     */
+    @Volatile
+    private var runningKind: CoreKind? = null
+
+    /** Last cumulative clash-API totals, for per-interval speed deltas. */
+    @Volatile
+    private var lastSingBoxTotals: SingBoxClashStats.Totals? = null
+
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
     private var currentVpnInterface: ParcelFileDescriptor? = null
 
@@ -75,7 +87,10 @@ object CoreServiceManager {
      * Checks if the V2Ray service is running.
      * @return True if the service is running, false otherwise.
      */
-    fun isRunning() = coreController.isRunning
+    fun isRunning() = coreController.isRunning || SingBoxManager.isRunning()
+
+    /** True while the sing-box child process serves the current session. */
+    fun isSingBoxRunning() = runningKind == CoreKind.SING_BOX && SingBoxManager.isRunning()
 
     /**
      * Gets the name of the currently running server.
@@ -106,6 +121,16 @@ object CoreServiceManager {
         } catch (e: Exception) {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
+            // Release whatever this attempt acquired; the owning service
+            // stops itself on the false return.
+            SingBoxManager.stopAsync()
+            runningKind = null
+            lastSingBoxTotals = null
+            try {
+                service.unregisterReceiver(mMsgReceive)
+            } catch (_: Exception) {
+                // Receiver was never registered for this attempt.
+            }
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
             NotificationManager.cancelNotification()
             return false
@@ -131,6 +156,12 @@ object CoreServiceManager {
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
+        if (CoreDispatch.coreKindFor(config.configType) == CoreKind.SING_BOX) {
+            launchSingBoxCore(service, config, isReload)
+            return
+        }
+        // A profile switch must never leave the other core holding the port.
+        SingBoxManager.stop()
         val result = CoreConfigManager.getV2rayConfig(service, guid)
         LogUtil.d(AppConfig.TAG, result.content)
         if (!result.status) {
@@ -177,11 +208,46 @@ object CoreServiceManager {
             else -> {}
         }
 
+        runningKind = CoreKind.XRAY
         if (!isReload) {
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
         }
         NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
+    }
+
+    /**
+     * Starts the sing-box child process for [config]. The generated config
+     * exposes the same mixed SOCKS/HTTP inbound on the configured SOCKS
+     * port as the Xray path, so every run mode works unchanged: VPN mode
+     * feeds it through hev tun2socks (forced for sing-box profiles, the
+     * core has no TUN inbound here), proxy-only mode uses the inbound
+     * alone, and root mode's hev instance forwards to the same port.
+     * The generated configuration is never logged; it holds credentials.
+     */
+    @Throws(Exception::class)
+    private fun launchSingBoxCore(service: Service, config: ProfileItem, isReload: Boolean) {
+        val configJson = SingBoxConfigManager.buildConfig(service, config).toString()
+
+        currentConfig = config
+        lastSingBoxTotals = null
+        NotificationManager.showNotification(currentConfig)
+        if (!SingBoxManager.start(service, configJson) || !SingBoxManager.isRunning()) {
+            error("sing-box core failed to start; see the core log in the app files")
+        }
+        runningKind = CoreKind.SING_BOX
+
+        if (browserDialer != null) {
+            browserDialer!!.stop()
+            browserDialer = null
+        }
+        CoreNativeManager.reconcileBrowserDialer("")
+
+        if (!isReload) {
+            MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
+        }
+        NotificationManager.startSpeedNotification()
+        LogUtil.i(AppConfig.TAG, "StartCore-Manager: sing-box core started successfully")
     }
 
     /**
@@ -197,7 +263,14 @@ object CoreServiceManager {
         networkMonitor = null
         currentVpnInterface = null
 
-        if (isRunning()) {
+        // Async but generation-safe: the captured sing-box instance is the
+        // only one stopped, and a following start waits for its port.
+        SingBoxManager.stopAsync()
+        runningKind = null
+        lastSingBoxTotals = null
+        currentConfig = null
+
+        if (coreController.isRunning) {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     coreController.stopLoop()
@@ -264,7 +337,17 @@ object CoreServiceManager {
             connectionTestScope.coroutineContext.cancelChildren()
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
-            coreController.stopLoop()
+            // Synchronous here: reload runs off the main thread and the new
+            // instance must bind the inbound port the old one held. The
+            // selected profile is re-read by launchCore, so a handover
+            // after a profile switch lands on the right core either way.
+            if (SingBoxManager.isRunning()) {
+                SingBoxManager.stop()
+            }
+            if (coreController.isRunning) {
+                coreController.stopLoop()
+            }
+            runningKind = null
             launchCore(service, tunFd, isReload = true)
 
             LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
@@ -284,8 +367,11 @@ object CoreServiceManager {
      * Go side format: tag,direction,value;tag,direction,value;
      */
     fun queryAllOutboundTrafficStats(): List<OutboundTrafficStat> {
+        if (isSingBoxRunning()) {
+            return querySingBoxTrafficStats()
+        }
         // The stats manager is gone once the core stops, querying it then reaches into freed state.
-        if (!isRunning()) return emptyList()
+        if (!coreController.isRunning) return emptyList()
 
         val payload = coreController.queryAllOutboundTrafficStats()
 
@@ -312,6 +398,27 @@ object CoreServiceManager {
     }
 
     /**
+     * Per-interval sing-box traffic in the same shape the Xray query
+     * returns, derived from cumulative clash-API totals. The clash API
+     * does not split proxy/direct, so everything is reported under the
+     * proxy tag. Any fetch or parse failure yields zeros, never a crash.
+     * Blocking network I/O; the speed notification loop calls this on IO.
+     */
+    private fun querySingBoxTrafficStats(): List<OutboundTrafficStat> {
+        val totals = SingBoxClashStats.fetchTotals()
+            ?: return listOf(
+                OutboundTrafficStat(AppConfig.TAG_PROXY, AppConfig.UPLINK, 0L),
+                OutboundTrafficStat(AppConfig.TAG_PROXY, AppConfig.DOWNLINK, 0L),
+            )
+        val delta = SingBoxClashStats.delta(totals, lastSingBoxTotals)
+        lastSingBoxTotals = totals
+        return listOf(
+            OutboundTrafficStat(AppConfig.TAG_PROXY, AppConfig.UPLINK, delta.uploadTotal),
+            OutboundTrafficStat(AppConfig.TAG_PROXY, AppConfig.DOWNLINK, delta.downloadTotal),
+        )
+    }
+
+    /**
      * Measures the connection delay for the current V2Ray configuration.
      * Tests with primary URL first, then falls back to alternative URL if needed.
      * Also fetches remote IP information if the delay test was successful.
@@ -329,7 +436,7 @@ object CoreServiceManager {
             var errorStr = ""
 
             try {
-                time = coreController.measureDelay(SettingsManager.getDelayTestUrl(), SettingsManager.getRealPingTimeout())
+                time = measureCurrentDelay(SettingsManager.getDelayTestUrl())
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
                 errorStr = e.message?.substringAfter("\":").orEmpty()
@@ -337,7 +444,7 @@ object CoreServiceManager {
             if (time == -1L) {
                 ensureActive()
                 try {
-                    time = coreController.measureDelay(SettingsManager.getDelayTestUrl(true), SettingsManager.getRealPingTimeout())
+                    time = measureCurrentDelay(SettingsManager.getDelayTestUrl(true))
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to measure delay", e)
                     errorStr = e.message?.substringAfter("\":").orEmpty()
@@ -381,6 +488,25 @@ object CoreServiceManager {
             if (cause is CancellationException) {
                 MessageHelper.sendMsg2UI(service, AppConfig.MSG_MEASURE_DELAY_CANCEL, "", requestId)
             }
+        }
+    }
+
+    /**
+     * Delay of the running core against [url]: Xray measures internally,
+     * sing-box is measured by fetching through its running mixed inbound.
+     * Blocking; called on the connection-test scope.
+     */
+    private fun measureCurrentDelay(url: String): Long {
+        return if (isSingBoxRunning()) {
+            SingBoxDelay.measureDelay(
+                socksPort = SettingsManager.getSocksPort(),
+                url = url,
+                timeoutMs = SingBoxDelay.timeoutMillis(SettingsManager.getRealPingTimeout()),
+                username = SettingsManager.getSocksUsername(),
+                password = SettingsManager.getSocksPassword(),
+            )
+        } else {
+            coreController.measureDelay(url, SettingsManager.getRealPingTimeout())
         }
     }
 
