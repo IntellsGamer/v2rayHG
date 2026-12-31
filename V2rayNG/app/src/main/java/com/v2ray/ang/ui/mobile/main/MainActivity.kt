@@ -39,6 +39,7 @@ import com.v2ray.ang.ui.mobile.server.ServerHttpActivity
 import com.v2ray.ang.ui.mobile.server.ServerHysteria2Activity
 import com.v2ray.ang.ui.mobile.server.ServerMasqueActivity
 import com.v2ray.ang.ui.mobile.server.ServerProxyChainActivity
+import com.v2ray.ang.ui.mobile.server.ServerSingBoxActivity
 import com.v2ray.ang.ui.mobile.server.ServerShadowsocksActivity
 import com.v2ray.ang.ui.mobile.server.ServerSocksActivity
 import com.v2ray.ang.ui.mobile.server.ServerTrojanActivity
@@ -219,7 +220,14 @@ open class MainActivity : HelperBaseComponentActivity() {
             EConfigType.WIREGUARD.value -> Intent(this, ServerWireguardActivity::class.java)
             EConfigType.HYSTERIA2.value -> Intent(this, ServerHysteria2Activity::class.java)
             EConfigType.MASQUE.value -> Intent(this, ServerMasqueActivity::class.java)
-            else -> Intent(this, ServerHttpActivity::class.java).apply {
+            else -> Intent(
+                this,
+                if (EConfigType.fromInt(createConfigType)?.isSingBoxType() == true) {
+                    ServerSingBoxActivity::class.java
+                } else {
+                    ServerHttpActivity::class.java
+                }
+            ).apply {
                 putExtra("createConfigType", createConfigType)
             }
         }.apply {
@@ -242,7 +250,11 @@ open class MainActivity : HelperBaseComponentActivity() {
             EConfigType.WIREGUARD -> ServerWireguardActivity::class.java
             EConfigType.HYSTERIA2 -> ServerHysteria2Activity::class.java
             EConfigType.MASQUE -> ServerMasqueActivity::class.java
-            else -> ServerHttpActivity::class.java
+            else -> if (profile.configType.isSingBoxType()) {
+                ServerSingBoxActivity::class.java
+            } else {
+                ServerHttpActivity::class.java
+            }
         }
         val intent = Intent(this, activityClass).apply {
             putExtra("guid", guid)

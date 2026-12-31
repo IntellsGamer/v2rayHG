@@ -11,6 +11,7 @@ import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.CertificateFingerprintManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.server.ServerUiState
+import com.v2ray.ang.ui.mobile.server.SingBoxFieldSpecs
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CancellationException
@@ -26,13 +27,26 @@ class ServerViewModel(application: Application) : BaseViewModel(application) {
 
     fun loadConfig(editGuid: String, serverConfigType: EConfigType): ProfileItem {
         val existingConfig = MmkvManager.decodeServerConfig(editGuid)
-        return existingConfig ?: ProfileItem.create(serverConfigType)
+        if (existingConfig != null) return existingConfig
+        val created = ProfileItem.create(serverConfigType)
+        if (serverConfigType.isSingBoxType()) {
+            created.serverPort = SingBoxFieldSpecs.defaultPort(serverConfigType).toString()
+        }
+        return created
     }
 
     fun validateBasicConfig(state: ServerUiState): Boolean {
         val remarksErr = state.remarks.isBlank()
-        val addressErr = state.address.isBlank()
-        val portErr = invalidPort(state.configType, state.port)
+        val addressErr = if (state.configType.isSingBoxType()) {
+            SingBoxFieldSpecs.addressRequired(state.configType) && state.address.isBlank()
+        } else {
+            state.address.isBlank()
+        }
+        val portErr = if (state.configType.isSingBoxType()) {
+            invalidSingBoxPort(state)
+        } else {
+            invalidPort(state.configType, state.port)
+        }
 
         state.isRemarksError = remarksErr
         state.isAddressError = addressErr
@@ -50,6 +64,8 @@ class ServerViewModel(application: Application) : BaseViewModel(application) {
     }
 
     private fun passwordError(config: ProfileItem): Int? {
+        // Sing-box required fields, password included, validate together.
+        if (config.configType.isSingBoxType()) return SingBoxFieldSpecs.validate(config)
         if (!config.password.isNullOrBlank()) return null
         return when (config.configType) {
             EConfigType.VMESS, EConfigType.VLESS -> R.string.server_lab_id
@@ -59,6 +75,8 @@ class ServerViewModel(application: Application) : BaseViewModel(application) {
     }
 
     private fun configError(config: ProfileItem): Int? = when {
+        config.configType.isSingBoxType() && !config.singBoxExtra.isNullOrBlank() &&
+            JsonUtil.parseString(config.singBoxExtra) == null -> R.string.sb_extra_json
         config.configType == EConfigType.TROJAN && config.security.isNullOrBlank() -> R.string.server_lab_stream_security
         !config.xhttpExtra.isNullOrBlank() && JsonUtil.parseString(config.xhttpExtra) == null -> R.string.server_lab_xhttp_extra
         !config.finalMask.isNullOrBlank() && JsonUtil.parseString(config.finalMask) == null -> R.string.server_lab_final_mask
@@ -176,9 +194,35 @@ class ServerViewModel(application: Application) : BaseViewModel(application) {
             (configType != EConfigType.MASQUE || alpn == request.alpn)
 
     private fun endpointError(profile: ProfileItem): Int? = when {
+        profile.configType.isSingBoxType() -> when {
+            SingBoxFieldSpecs.addressRequired(profile.configType) &&
+                profile.server.isNullOrBlank() -> R.string.server_lab_address
+            invalidSingBoxPort(
+                profile.configType, profile.serverPort,
+                SingBoxFieldSpecs.loadValues(profile),
+            ) -> R.string.server_lab_port
+            else -> null
+        }
         profile.server.isNullOrBlank() -> R.string.server_lab_address
         invalidPort(profile.configType, profile.serverPort) -> R.string.server_lab_port
         else -> null
+    }
+
+    private fun invalidSingBoxPort(state: ServerUiState): Boolean =
+        invalidSingBoxPort(state.configType, state.port, state.singBoxValues)
+
+    private fun invalidSingBoxPort(
+        type: EConfigType,
+        port: String?,
+        values: Map<String, String>,
+    ): Boolean {
+        val parsed = port?.trim()?.toIntOrNull()
+        return if (SingBoxFieldSpecs.portRequired(type, values)) {
+            parsed == null || parsed !in 1..65535
+        } else {
+            // Optional ports may be blank or zero, never out of range.
+            !port.isNullOrBlank() && (parsed == null || parsed !in 0..65535)
+        }
     }
 
     internal suspend fun fetchCertificateFingerprint(profile: ProfileItem): String? {

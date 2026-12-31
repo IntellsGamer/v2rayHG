@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_item_import_config_manually_tuic">Add [TUIC]</string>
+    <string name="menu_item_import_config_manually_snell">Add [Snell]</string>
+    <string name="menu_item_import_config_manually_mieru">Add [Mieru]</string>
+    <string name="menu_item_import_config_manually_sudoku">Add [Sudoku]</string>
+    <string name="menu_item_import_config_manually_trusttunnel">Add [TrustTunnel]</string>
+    <string name="menu_item_import_config_manually_ssh">Add [SSH]</string>
+    <string name="menu_item_import_config_manually_shadowquic">Add [ShadowQUIC]</string>
+    <string name="menu_item_import_config_manually_juicity">Add [Juicity]</string>
+    <string name="menu_item_import_config_manually_gooserelay">Add [GooseRelay]</string>
+    <string name="menu_item_import_config_manually_shadowtls">Add [ShadowTLS]</string>
+    <string name="menu_item_import_config_manually_dnstt">Add [DNSTT]</string>
+    <string name="menu_item_import_config_manually_masterdns">Add [MasterDNS]</string>
+    <string name="menu_item_import_config_manually_soar">Add [Soar]</string>
+    <string name="menu_item_import_config_manually_psiphon">Add [Psiphon]</string>
+    <string name="menu_item_import_config_manually_tor">Add [Tor]</string>
+    <string name="menu_item_import_config_manually_warp">Add [WARP]</string>
+    <string name="menu_item_import_config_manually_amneziawg">Add [AmneziaWG]</string>
+    <string name="menu_item_import_config_manually_openvpn">Add [OpenVPN]</string>
+    <string name="menu_item_import_config_manually_openconnect">Add [OpenConnect]</string>
+    <string name="menu_item_import_config_manually_ikev2">Add [IKEv2]</string>
+    <string name="menu_item_import_config_manually_sstp">Add [SSTP]</string>
+    <string name="menu_item_import_config_manually_tailscale">Add [Tailscale]</string>
+    <string name="menu_item_import_config_manually_bond">Add [Bond]</string>
+    <string name="menu_item_import_config_manually_call">Add [Call]</string>
+    <string name="menu_item_import_config_manually_anytls">Add [AnyTLS]</string>
+    <string name="menu_item_import_config_manually_naive">Add [Naive]</string>
+
+    <string name="sb_username">Username</string>
+    <string name="sb_username_uuid">UUID</string>
+    <string name="sb_password">Password</string>
+    <string name="sb_psk">Pre-shared key (PSK)</string>
+    <string name="sb_private_key">Private key</string>
+    <string name="sb_public_key">Public key</string>
+    <string name="sb_tunnel_key">Tunnel key</string>
+    <string name="sb_encryption_key">Encryption key</string>
+    <string name="sb_tunnel_domain">Tunnel domain</string>
+    <string name="sb_socks_user">SOCKS username (optional)</string>
+    <string name="sb_socks_password">SOCKS password (optional)</string>
+    <string name="sb_extra_json">Protocol options (JSON)</string>
+    <string name="sb_congestion_control">Congestion control</string>
+
+    <string name="sb_snell_version">Snell version</string>
+    <string name="sb_snell_obfs_mode">Obfuscation mode (v4)</string>
+    <string name="sb_snell_obfs_host">Obfuscation host (v4)</string>
+    <string name="sb_snell_user_key">User key (optional)</string>
+    <string name="sb_snell_reuse">Reuse connection</string>
+    <string name="sb_snell_mode">Mode (v6)</string>
+
+    <string name="sb_mieru_protocol">Protocol</string>
+    <string name="sb_mieru_port_range">Port range (optional)</string>
+    <string name="sb_mieru_multiplexing">Multiplexing</string>
+    <string name="sb_mieru_handshake_mode">Handshake mode</string>
+
+    <string name="sb_sudoku_aead_method">AEAD method</string>
+    <string name="sb_sudoku_table_type">Table type</string>
+    <string name="sb_sudoku_padding_min">Padding minimum</string>
+    <string name="sb_sudoku_padding_max">Padding maximum</string>
+
+    <string name="sb_trusttunnel_quic">Use QUIC</string>
+    <string name="sb_ssh_private_key">Private key (optional)</string>
+    <string name="sb_ssh_host_key">Host key (optional)</string>
+    <string name="sb_juicity_pinned_cert">Pinned certificate chain SHA-256</string>
+    <string name="sb_goose_script_keys">Script keys (one per line)</string>
+    <string name="sb_goose_sni">SNI list (one per line)</string>
+
+    <string name="sb_shadowtls_version">ShadowTLS version</string>
+    <string name="sb_shadowtls_inner_method">Inner Shadowsocks method</string>
+    <string name="sb_shadowtls_inner_password">Inner Shadowsocks password</string>
+
+    <string name="sb_dns_resolvers">Resolvers (comma or line separated, auto = discovery)</string>
+    <string name="sb_dns_smart_pool">Smart resolver pool</string>
+    <string name="sb_dnstt_record_type">Record type</string>
+    <string name="sb_dnstt_utls">uTLS fingerprint</string>
+    <string name="sb_dnstt_mtu">MTU</string>
+    <string name="sb_dnstt_rps">Requests per second</string>
+    <string name="sb_dnstt_compat">Compatibility mode</string>
+    <string name="sb_masterdns_encryption">Encryption</string>
+    <string name="sb_masterdns_mode">Mode</string>
+    <string name="sb_masterdns_balancing">Resolver balancing</string>
+    <string name="sb_masterdns_packet_duplication">Packet duplication</string>
+    <string name="sb_soar_tcp">DNS over TCP</string>
+
+    <string name="sb_psiphon_region">Egress region</string>
+    <string name="sb_psiphon_protocol_mode">Protocol mode</string>
+    <string name="sb_psiphon_sponsor_id">Sponsor ID</string>
+    <string name="sb_psiphon_propagation_channel_id">Propagation channel ID</string>
+    <string name="sb_psiphon_config">Config (JSON)</string>
+
+    <string name="sb_tor_bridges">Bridges (one per line)</string>
+    <string name="sb_tor_transport_plugin">Transport plugin</string>
+    <string name="sb_tor_exit_nodes">Exit nodes (one per line)</string>
+    <string name="sb_tor_executable_path">Executable path</string>
+
+    <string name="sb_warp_mode">Tunnel mode</string>
+    <string name="sb_warp_license">License key (WARP+)</string>
+    <string name="sb_warp_mtu">MTU</string>
+    <string name="sb_warp_scanner">Endpoint scanner</string>
+    <string name="sb_warp_vhttp">MASQUE HTTP version</string>
+    <string name="sb_warp_noise_mode">Noise mode</string>
+    <string name="sb_warp_noise_count">Noise packet count</string>
+    <string name="sb_warp_noise_size">Noise packet size</string>
+    <string name="sb_warp_noise_delay">Noise packet delay</string>
+
+    <string name="sb_wg_public_key">Peer public key</string>
+    <string name="sb_wg_preshared_key">Pre-shared key (optional)</string>
+    <string name="sb_wg_interface_address">Interface address</string>
+    <string name="sb_wg_allowed_ips">Allowed IPs</string>
+    <string name="sb_wg_reserved">Reserved (optional, separated by commas)</string>
+    <string name="sb_wg_mtu">MTU</string>
+    <string name="sb_wg_dns">DNS</string>
+    <string name="sb_wg_keepalive">Persistent keepalive</string>
+    <string name="sb_awg_jc">AWG Jc</string>
+    <string name="sb_awg_jmin">AWG Jmin</string>
+    <string name="sb_awg_jmax">AWG Jmax</string>
+    <string name="sb_awg_s1">AWG S1</string>
+    <string name="sb_awg_s2">AWG S2</string>
+    <string name="sb_awg_s3">AWG S3</string>
+    <string name="sb_awg_s4">AWG S4</string>
+    <string name="sb_awg_h1">AWG H1</string>
+    <string name="sb_awg_h2">AWG H2</string>
+    <string name="sb_awg_h3">AWG H3</string>
+    <string name="sb_awg_h4">AWG H4</string>
+    <string name="sb_awg_i1">AWG I1</string>
+    <string name="sb_awg_i2">AWG I2</string>
+    <string name="sb_awg_i3">AWG I3</string>
+    <string name="sb_awg_i4">AWG I4</string>
+    <string name="sb_awg_i5">AWG I5</string>
+
+    <string name="sb_ovpn_network">Transport protocol</string>
+    <string name="sb_ovpn_servers">Servers (one per line)</string>
+    <string name="sb_ovpn_ca">CA certificate (PEM)</string>
+    <string name="sb_ovpn_cert">Client certificate (PEM)</string>
+    <string name="sb_ovpn_key">Client key (PEM)</string>
+    <string name="sb_ovpn_cipher">Cipher</string>
+    <string name="sb_ovpn_data_ciphers">Data ciphers</string>
+    <string name="sb_ovpn_auth">Auth digest</string>
+    <string name="sb_ovpn_tls_auth_key">TLS auth key</string>
+    <string name="sb_ovpn_tls_crypt_key">TLS crypt key</string>
+    <string name="sb_ovpn_tls_crypt_v2_key">TLS crypt v2 key</string>
+    <string name="sb_ovpn_key_direction">Key direction</string>
+    <string name="sb_ovpn_remote_cert_tls">Remote certificate TLS</string>
+    <string name="sb_ovpn_mtu">MTU</string>
+
+    <string name="sb_oc_flavor">Server flavor</string>
+    <string name="sb_oc_auth_group">Auth group</string>
+    <string name="sb_oc_cookie">Session cookie</string>
+    <string name="sb_oc_camouflage_secret">Camouflage secret</string>
+    <string name="sb_oc_path">Path</string>
+    <string name="sb_oc_no_udp">Disable UDP</string>
+    <string name="sb_oc_pin">Server certificate pin</string>
+    <string name="sb_oc_ca">CA certificate (PEM)</string>
+    <string name="sb_oc_client_cert">Client certificate (PEM)</string>
+    <string name="sb_oc_client_key">Client key (PEM)</string>
+    <string name="sb_oc_base_mtu">Base MTU</string>
+    <string name="sb_oc_totp_secret">TOTP secret</string>
+
+    <string name="sb_ike_transport">Transport</string>
+    <string name="sb_ike_psk">Pre-shared key</string>
+    <string name="sb_ike_local_id">Local ID</string>
+    <string name="sb_ike_remote_id">Remote ID</string>
+    <string name="sb_ike_ca">CA certificate (PEM)</string>
+    <string name="sb_ike_client_cert">Client certificate (PEM)</string>
+    <string name="sb_ike_client_key">Client key (PEM)</string>
+
+    <string name="sb_sstp_auth_methods">Auth method</string>
+    <string name="sb_sstp_mppe">MPPE encryption</string>
+    <string name="sb_sstp_host">Host</string>
+    <string name="sb_sstp_path">Path</string>
+    <string name="sb_sstp_identity">Identity</string>
+    <string name="sb_sstp_ca">CA certificate (PEM)</string>
+    <string name="sb_sstp_client_cert">Client certificate (PEM)</string>
+    <string name="sb_sstp_client_key">Client key (PEM)</string>
+
+    <string name="sb_ts_auth_key">Auth key</string>
+    <string name="sb_ts_control_url">Control URL</string>
+    <string name="sb_ts_hostname">Hostname</string>
+    <string name="sb_ts_ephemeral">Ephemeral node</string>
+    <string name="sb_ts_accept_routes">Accept routes</string>
+    <string name="sb_ts_exit_node">Exit node</string>
+    <string name="sb_ts_exit_node_allow_lan">Exit node allows LAN</string>
+    <string name="sb_ts_advertise_routes">Advertise routes (one per line)</string>
+    <string name="sb_ts_advertise_tags">Advertise tags (one per line)</string>
+    <string name="sb_ts_advertise_exit_node">Advertise as exit node</string>
+
+    <string name="sb_bond_legs">Legs (share links or remarks, one per line)</string>
+    <string name="sb_bond_counts">Leg counts (comma separated)</string>
+    <string name="sb_bond_download_ratios">Download ratios (comma separated)</string>
+    <string name="sb_bond_upload_ratios">Upload ratios (comma separated)</string>
+
+    <string name="sb_call_platform">Platform</string>
+    <string name="sb_call_join_link">Join link</string>
+    <string name="sb_call_mode">Mode</string>
+    <string name="sb_call_cookies">Cookies</string>
+    <string name="sb_call_read_buffer">Read buffer</string>
+    <string name="sb_call_max_buffered_amount">Max buffered amount</string>
+    <string name="sb_call_memory_limit">Memory limit</string>
+    <string name="sb_call_credentials_path">Credentials path</string>
+
+    <string name="sb_naive_quic">Use QUIC</string>
+    <string name="sb_insecure_concurrency">Insecure concurrency</string>
+    <string name="sb_udp_over_tcp">UDP over TCP</string>
+</resources>

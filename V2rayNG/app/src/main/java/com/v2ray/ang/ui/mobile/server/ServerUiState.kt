@@ -82,7 +82,8 @@ class ServerUiState(
     echConfigList: String = "",
     verifyPeerCertByName: String = "",
     pinnedCA256: String = "",
-    isFetchingCert: Boolean = false
+    isFetchingCert: Boolean = false,
+    singBoxValues: Map<String, String> = emptyMap()
 ) {
     var configType by mutableStateOf(configType)
     var remarks by mutableStateOf(remarks)
@@ -146,6 +147,9 @@ class ServerUiState(
     var pinnedCA256 by mutableStateOf(pinnedCA256)
     var isFetchingCert by mutableStateOf(isFetchingCert)
 
+    /** Generic sing-box editor field values, keyed by spec key. */
+    var singBoxValues by mutableStateOf(singBoxValues)
+
     var isRemarksError by mutableStateOf(false)
     var isAddressError by mutableStateOf(false)
     var isPortError by mutableStateOf(false)
@@ -160,8 +164,9 @@ class ServerUiState(
         val isMasque = configType == EConfigType.MASQUE
         val isHysteria2 = configType == EConfigType.HYSTERIA2
         val isXdrive = network == NetworkType.XDRIVE.type
+        val isSingBox = configType.isSingBoxType()
 
-        return initialConfig.copy(
+        val base = initialConfig.copy(
             configType = configType,
             remarks = remarks,
             server = address,
@@ -173,7 +178,7 @@ class ServerUiState(
                 else -> null
             },
             flow = if (isVless) flow else null,
-            username = if (isSocksOrHttp) username else null,
+            username = if (isSocksOrHttp || isSingBox) username else null,
             muxEnabled = muxEnabled,
             muxMaxInnerConns = muxMaxInnerConns,
             muxXudpMaxInnerConns = muxXudpMaxInnerConns,
@@ -233,6 +238,13 @@ class ServerUiState(
             verifyPeerCertByName = verifyPeerCertByName,
             pinnedCA256 = pinnedCA256
         )
+        // Sing-box fields overlay the flat copy: spec values win for the
+        // fields they own, unknown extra keys survive the merge.
+        return if (isSingBox) {
+            SingBoxFieldSpecs.applyValues(base, singBoxValues)
+        } else {
+            base
+        }
     }
 
     // Preserve temporarily hidden fields without changing what a permanent save writes.
@@ -310,7 +322,12 @@ class ServerUiState(
                 mldsa65Verify = initialConfig.mldsa65Verify ?: "",
                 echConfigList = initialConfig.echConfigList ?: "",
                 verifyPeerCertByName = initialConfig.verifyPeerCertByName ?: "",
-                pinnedCA256 = initialConfig.pinnedCA256 ?: ""
+                pinnedCA256 = initialConfig.pinnedCA256 ?: "",
+                singBoxValues = if (initialConfig.configType.isSingBoxType()) {
+                    SingBoxFieldSpecs.loadValues(initialConfig)
+                } else {
+                    emptyMap()
+                }
             )
 
         fun from(
@@ -318,14 +335,24 @@ class ServerUiState(
         ): ServerUiState = fromProfileItem(initialConfig)
 
         // ProfileItem stores these three text inputs as integers, losing empty or unfinished values.
+        // Sing-box values ride along raw for the same reason.
         val Saver = listSaver<ServerUiState, String>(
-            save = { listOf(JsonUtil.toJson(it.draftSnapshot()), it.mtu, it.kcpMtu, it.kcpTti) },
-            restore = { (json, mtuText, kcpMtuText, kcpTtiText) ->
-                JsonUtil.fromJsonSafe(json, ProfileItem::class.java)?.let { profile ->
+            save = {
+                listOf(
+                    JsonUtil.toJson(it.draftSnapshot()), it.mtu, it.kcpMtu, it.kcpTti,
+                    JsonUtil.toJson(it.singBoxValues)
+                )
+            },
+            restore = { saved ->
+                JsonUtil.fromJsonSafe(saved[0], ProfileItem::class.java)?.let { profile ->
                     fromProfileItem(profile).apply {
-                        mtu = mtuText
-                        kcpMtu = kcpMtuText
-                        kcpTti = kcpTtiText
+                        mtu = saved[1]
+                        kcpMtu = saved[2]
+                        kcpTti = saved[3]
+                        @Suppress("UNCHECKED_CAST")
+                        (saved.getOrNull(4)?.let {
+                            JsonUtil.fromJsonSafe(it, Map::class.java)
+                        } as? Map<String, String>)?.let { singBoxValues = it }
                     }
                 }
             }

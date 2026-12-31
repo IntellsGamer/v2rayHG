@@ -51,10 +51,28 @@ internal fun TvOutboundFields.ProtocolFields(state: TvOutboundDraft, fetchFinger
             SecurityFields(state, fetchFingerprint, masque = true)
             return
         }
-        else -> return
+        else -> {
+            if (state.configType.isSingBoxType()) {
+                SingBoxFields(state)
+            }
+            return
+        }
     }
     TransportFields(state)
     SecurityFields(state, fetchFingerprint)
+}
+
+/**
+ * Sing-box types on TV: basic fields plus the protocol options as raw
+ * JSON. The phone editor renders the same options as typed fields.
+ */
+@Composable
+private fun TvOutboundFields.SingBoxFields(state: TvOutboundDraft) {
+    Input(R.string.sb_username, state.username)
+    Input(R.string.sb_password, state.password, announceValue = false)
+    Input(R.string.server_lab_sni, state.sni)
+    Toggle(R.string.server_lab_allow_insecure, state.allowInsecure) { state.allowInsecure = it }
+    Input(R.string.sb_extra_json, state.singBoxExtra, announceValue = false, multiline = true)
 }
 
 @Composable

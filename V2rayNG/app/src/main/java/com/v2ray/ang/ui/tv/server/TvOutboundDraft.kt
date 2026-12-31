@@ -15,6 +15,7 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.NetworkType
 import com.v2ray.ang.extension.nullIfBlank
+import com.v2ray.ang.ui.mobile.server.SingBoxFieldSpecs
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.vm.DEFAULT_MASQUE_ALPN
 
@@ -74,6 +75,9 @@ internal class TvOutboundDraft(initialConfig: ProfileItem) {
     val verifyPeerCertByName = TextFieldState(initialConfig.verifyPeerCertByName ?: "")
     val pinnedCA256 = TextFieldState(initialConfig.pinnedCA256 ?: "")
 
+    /** Raw singBoxExtra JSON for sing-box types; edited as text on TV. */
+    val singBoxExtra = TextFieldState(SingBoxFieldSpecs.extraJsonText(initialConfig))
+
     fun toProfileItem(initialConfig: ProfileItem): ProfileItem {
         val isVmess = configType == EConfigType.VMESS
         val isVless = configType == EConfigType.VLESS
@@ -83,8 +87,9 @@ internal class TvOutboundDraft(initialConfig: ProfileItem) {
         val isMasque = configType == EConfigType.MASQUE
         val isHysteria2 = configType == EConfigType.HYSTERIA2
         val isXdrive = network == NetworkType.XDRIVE.type
+        val isSingBox = configType.isSingBoxType()
 
-        return initialConfig.copy(
+        val base = initialConfig.copy(
             configType = configType,
             remarks = remarks.text.toString(),
             server = address.text.toString(),
@@ -96,7 +101,7 @@ internal class TvOutboundDraft(initialConfig: ProfileItem) {
                 else -> null
             },
             flow = if (isVless) flow else null,
-            username = if (isSocksOrHttp) username.text.toString() else null,
+            username = if (isSocksOrHttp || isSingBox) username.text.toString() else null,
             secretKey = if (isWireguard || isMasque) secretKey.text.toString() else null,
             publicKey = if (isWireguard || isMasque || streamSecurity == REALITY) publicKey.text.toString() else null,
             preSharedKey = if (isWireguard) preSharedKey.text.toString() else null,
@@ -145,6 +150,14 @@ internal class TvOutboundDraft(initialConfig: ProfileItem) {
             echConfigList = echConfigList.text.toString(),
             verifyPeerCertByName = verifyPeerCertByName.text.toString(),
             pinnedCA256 = pinnedCA256.text.toString()
+        )
+        if (!isSingBox) return base
+        // Invalid extra JSON stays raw so save validation can name it.
+        val withExtra = SingBoxFieldSpecs.withExtraJsonText(
+            base, singBoxExtra.text.toString()
+        ) ?: return base.copy(singBoxExtra = singBoxExtra.text.toString())
+        return SingBoxFieldSpecs.applyValues(
+            withExtra, SingBoxFieldSpecs.loadValues(withExtra)
         )
     }
 
