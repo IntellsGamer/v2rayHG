@@ -23,8 +23,8 @@ android {
         applicationId = "dev.idebugger.v2rayNG"
         minSdk = 24
         targetSdk = 37
-        versionCode = 772
-        versionName = "2.5.1"
+        versionCode = 773
+        versionName = "2.5.2"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {
