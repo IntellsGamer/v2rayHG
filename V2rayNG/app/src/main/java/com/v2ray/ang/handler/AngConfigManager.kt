@@ -110,6 +110,23 @@ object AngConfigManager {
     }
 
     /**
+     * Parses one share link into a profile without storing it, or null
+     * when no parser accepts it. Bond leg resolution uses this so a leg
+     * written as a share link goes through the same parsers as import.
+     */
+    fun parseShareLink(str: String?): ProfileItem? {
+        val text = str?.trim().takeUnless { it.isNullOrEmpty() } ?: return null
+        return try {
+            configFmtParsers.firstNotNullOfOrNull { (scheme, parser) ->
+                if (text.startsWith(scheme)) parser(text) else null
+            }
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Failed to parse share link", e)
+            null
+        }
+    }
+
+    /**
      * Shares the configuration to the clipboard.
      *
      * @param context The context.

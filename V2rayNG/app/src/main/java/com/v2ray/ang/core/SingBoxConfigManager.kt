@@ -5,8 +5,10 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
+import java.io.File
 import java.net.URI
 
 /**
@@ -53,7 +55,88 @@ object SingBoxConfigManager {
             remoteDns = SettingsManager.getRemoteDnsServers().firstOrNull(),
             domesticDns = SettingsManager.getDomesticDnsServers().firstOrNull(),
             ipv6Enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED),
+            options = builderOptions(context),
         )
+    }
+
+    /**
+     * Generation context from the app environment: per-profile state
+     * directories under `filesDir/singbox`, the global fragment
+     * setting, Bond remark legs resolved against the stored profiles
+     * by remarks, and Bond share-link legs parsed by the import
+     * parsers.
+     */
+    internal fun builderOptions(context: Context): SingBoxOutboundBuilder.Options =
+        SingBoxOutboundBuilder.Options(
+            dataDirectoryBase = File(context.filesDir, "singbox").absolutePath,
+            fragmentEnabled = MmkvManager.decodeSettingsBool(
+                AppConfig.PREF_FRAGMENT_ENABLED
+            ),
+            resolveRemarkLeg = { remarks ->
+                MmkvManager.decodeAllServerList().firstNotNullOfOrNull { guid ->
+                    MmkvManager.decodeServerConfig(guid)
+                        ?.takeIf { it.remarks == remarks }
+                }
+            },
+            parseShareLink = { link -> AngConfigManager.parseShareLink(link) },
+        )
+
+    /**
+     * Minimal configuration for a real-delay/speed test of [profile]:
+     * one mixed inbound on loopback [socksPort], the profile outbound
+     * (plus any companion/endpoint), direct/block, minimal DNS and a
+     * route whose final is the proxy. No clash API.
+     *
+     * @throws IllegalArgumentException when the profile type is not
+     * implemented for the sing-box core yet, its required fields are
+     * missing, or [socksPort] is out of range. The message names the
+     * type only, never profile secrets.
+     */
+    fun buildConfigForSpeedtest(
+        profile: ProfileItem,
+        socksPort: Int,
+        options: SingBoxOutboundBuilder.Options = SingBoxOutboundBuilder.Options(),
+    ): JsonObject {
+        require(socksPort in 1..65535) { "Speedtest socks port out of range" }
+        val result = SingBoxOutboundBuilder.build(profile, options)
+            ?: throw IllegalArgumentException(
+                "Profile type ${profile.configType} is not supported by the sing-box core yet, " +
+                    "or its required fields are missing"
+            )
+        val config = JsonObject()
+        config.add("log", JsonObject().apply {
+            addProperty("level", "warn")
+            addProperty("timestamp", true)
+        })
+        config.add("dns", JsonObject().apply {
+            add("servers", JsonArray().apply {
+                add(JsonObject().apply {
+                    addProperty("type", "udp")
+                    addProperty("tag", TAG_DNS_LOCAL)
+                    addProperty("server", "8.8.8.8")
+                    addProperty("detour", AppConfig.TAG_DIRECT)
+                })
+            })
+            addProperty("final", TAG_DNS_LOCAL)
+        })
+        config.add("inbounds", JsonArray().apply {
+            add(JsonObject().apply {
+                addProperty("type", "mixed")
+                addProperty("tag", TAG_INBOUND)
+                addProperty("listen", AppConfig.LOOPBACK)
+                addProperty("listen_port", socksPort)
+            })
+        })
+        config.add("outbounds", buildOutbounds(result))
+        result.endpoint?.let { endpoint ->
+            config.add("endpoints", JsonArray().apply { add(endpoint) })
+        }
+        config.add("route", JsonObject().apply {
+            addProperty("final", AppConfig.TAG_PROXY)
+            addProperty("auto_detect_interface", true)
+            addProperty("default_domain_resolver", TAG_DNS_LOCAL)
+        })
+        return config
     }
 
     internal fun buildConfig(
@@ -68,8 +151,9 @@ object SingBoxConfigManager {
         remoteDns: String?,
         domesticDns: String?,
         ipv6Enabled: Boolean,
+        options: SingBoxOutboundBuilder.Options = SingBoxOutboundBuilder.Options(),
     ): JsonObject {
-        val result = SingBoxOutboundBuilder.build(profile)
+        val result = SingBoxOutboundBuilder.build(profile, options)
             ?: throw IllegalArgumentException(
                 "Profile type ${profile.configType} is not supported by the sing-box core yet, " +
                     "or its required fields are missing"

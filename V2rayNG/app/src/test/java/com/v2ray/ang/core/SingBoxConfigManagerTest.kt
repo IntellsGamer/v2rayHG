@@ -91,13 +91,13 @@ class SingBoxConfigManagerTest {
 
     @Test
     fun unimplementedTypeIsRejectedWithClearError() {
-        val profile = ProfileItem.create(EConfigType.MIERU).apply {
+        val profile = ProfileItem.create(EConfigType.CUSTOM).apply {
             server = "example.com"
             serverPort = "443"
             password = "test"
         }
         val error = assertThrows(IllegalArgumentException::class.java) { buildConfig(profile) }
-        assertTrue(error.message!!.contains("MIERU"))
+        assertTrue(error.message!!.contains("CUSTOM"))
         assertFalse(error.message!!.contains("test"))
     }
 
