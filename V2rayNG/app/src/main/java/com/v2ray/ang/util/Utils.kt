@@ -120,14 +120,26 @@ object Utils {
 
         try {
             return Base64.decode(text, Base64.NO_WRAP).toString(Charsets.UTF_8)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to decode standard base64", e)
+        } catch (_: Exception) {
+            // Fall through to the URL-safe attempt.
         }
         try {
             return Base64.decode(text, Base64.NO_WRAP.or(Base64.URL_SAFE)).toString(Charsets.UTF_8)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to decode URL-safe base64", e)
+        } catch (_: Exception) {
+            // Fall through to the java.util attempt.
         }
+        // android.util.Base64 is a stub in unit tests; java.util.Base64
+        // covers that environment (and is only reached off-device or on
+        // genuinely invalid input, which it also rejects).
+        val padded = text + "=".repeat((4 - text.length % 4) % 4)
+        for (decoder in listOf(java.util.Base64.getDecoder(), java.util.Base64.getUrlDecoder())) {
+            try {
+                return decoder.decode(padded).toString(Charsets.UTF_8)
+            } catch (_: Exception) {
+                // Try the next decoder.
+            }
+        }
+        LogUtil.e(AppConfig.TAG, "Failed to decode base64")
         return null
     }
 
@@ -145,9 +157,19 @@ object Utils {
                 encoded = encoded.trimEnd('=')
             }
             encoded
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "Failed to encode text to base64", e)
-            ""
+        } catch (_: Exception) {
+            // android.util.Base64 is a stub in unit tests.
+            try {
+                var encoded = java.util.Base64.getEncoder()
+                    .encodeToString(text.toByteArray(Charsets.UTF_8))
+                if (removePadding) {
+                    encoded = encoded.trimEnd('=')
+                }
+                encoded
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to encode text to base64", e)
+                ""
+            }
         }
     }
 
@@ -237,8 +259,13 @@ object Utils {
      */
     private fun isIpv6Address(value: String): Boolean {
         var addr = value
-        if (addr.startsWith("[") && addr.endsWith("]")) {
-            addr = addr.drop(1).dropLast(1)
+        if (addr.startsWith("[")) {
+            // Bracketed form, optionally with a port: [::1] or [::1]:80
+            val close = addr.indexOf(']')
+            if (close < 0) return false
+            val rest = addr.substring(close + 1)
+            if (rest.isNotEmpty() && !rest.matches(Regex(":\\d+"))) return false
+            addr = addr.substring(1, close)
         }
         return IPV6_REGEX.matches(addr)
     }

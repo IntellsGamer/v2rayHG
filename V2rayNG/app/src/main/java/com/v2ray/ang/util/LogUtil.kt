@@ -27,7 +27,18 @@ object LogUtil {
 
     @Suppress("unused")
     fun refreshLogLevel() {
-        cachedMinPriority = parsePriority(MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL, DEFAULT_LEVEL))
+        cachedMinPriority = readMinPriority() ?: parsePriority(DEFAULT_LEVEL)
+    }
+
+    // Settings storage may not be initialized yet (early startup, unit
+    // tests). Logging must never crash its caller, so a failed read
+    // falls back to the default level and is not cached.
+    private fun readMinPriority(): Int? {
+        return try {
+            parsePriority(MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL, DEFAULT_LEVEL))
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun minPriority(): Int {
@@ -41,8 +52,12 @@ object LogUtil {
             if (current != CACHE_UNSET) {
                 current
             } else {
-                parsePriority(MmkvManager.decodeSettingsString(AppConfig.PREF_LOGLEVEL, DEFAULT_LEVEL)).also {
-                    cachedMinPriority = it
+                val read = readMinPriority()
+                if (read != null) {
+                    cachedMinPriority = read
+                    read
+                } else {
+                    parsePriority(DEFAULT_LEVEL)
                 }
             }
         }
@@ -55,13 +70,17 @@ object LogUtil {
     private fun log(priority: Int, tag: String, message: String, throwable: Throwable? = null) {
         if (!isEnabled(priority)) return
 
-        when {
-            throwable == null -> Log.println(priority, tag, message)
-            priority >= Log.ERROR -> Log.e(tag, message, throwable)
-            priority == Log.WARN -> Log.w(tag, message, throwable)
-            priority == Log.INFO -> Log.i(tag, message, throwable)
-            priority == Log.DEBUG -> Log.d(tag, message, throwable)
-            else -> Log.v(tag, message, throwable)
+        try {
+            when {
+                throwable == null -> Log.println(priority, tag, message)
+                priority >= Log.ERROR -> Log.e(tag, message, throwable)
+                priority == Log.WARN -> Log.w(tag, message, throwable)
+                priority == Log.INFO -> Log.i(tag, message, throwable)
+                priority == Log.DEBUG -> Log.d(tag, message, throwable)
+                else -> Log.v(tag, message, throwable)
+            }
+        } catch (_: Exception) {
+            // android.util.Log is a stub off-device; drop the line.
         }
     }
 
