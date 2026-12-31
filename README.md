@@ -1,4 +1,4 @@
-# v2rayNG
+# v2rayHG
 
 ### An Android GUI client. Support [Xray](https://github.com/XTLS/Xray-core) and [sing-box](https://github.com/SagerNet/sing-box) and others
 
