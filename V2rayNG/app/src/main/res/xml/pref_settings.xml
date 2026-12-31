@@ -310,6 +310,12 @@
             android:title="@string/title_pref_real_ping_concurrency" />
 
         <EditTextPreference
+            android:inputType="number"
+            android:key="pref_real_ping_timeout"
+            android:summary="12"
+            android:title="@string/title_pref_real_ping_timeout" />
+
+        <EditTextPreference
             android:key="pref_ip_api_url"
             android:summary="@string/summary_pref_ip_api_url"
             android:title="@string/title_pref_ip_api_url" />

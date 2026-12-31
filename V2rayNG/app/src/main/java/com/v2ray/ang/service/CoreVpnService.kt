@@ -335,7 +335,13 @@ class CoreVpnService : VpnService(), ServiceControl {
      * Starts the tun2socks process with the appropriate parameters.
      */
     private fun runTun2socks() {
-        if (SettingsManager.isUsingHevTun()) {
+        // Sing-box profiles always feed through hev tun2socks into the
+        // core's mixed inbound; that core gets no TUN interface here, so
+        // the Xray-TUN preference cannot apply to them.
+        val selectedIsSingBox = MmkvManager.getSelectServer()
+            ?.let { MmkvManager.decodeServerConfig(it) }
+            ?.configType?.isSingBoxType() == true
+        if (SettingsManager.isUsingHevTun() || selectedIsSingBox) {
             tun2SocksService = TProxyService(
                 context = applicationContext,
                 vpnInterface = mInterface,

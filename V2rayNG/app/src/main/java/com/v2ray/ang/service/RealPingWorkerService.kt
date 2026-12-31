@@ -1,15 +1,23 @@
 package com.v2ray.ang.service
 
 import android.content.Context
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.CoreConfigManager
+import com.v2ray.ang.core.CoreDispatch
 import com.v2ray.ang.core.CoreNativeManager
+import com.v2ray.ang.core.SingBoxConfigManager
+import com.v2ray.ang.core.SingBoxDelay
+import com.v2ray.ang.core.SingBoxManager
 import com.v2ray.ang.dto.RealPingEvent
+import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
+import com.v2ray.ang.util.LogUtil
+import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -17,8 +25,35 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+
+internal object RealPingExecutionLimiter {
+
+    /**
+     * Sing-box delay tests each run a whole core process, so concurrency
+     * is capped well below the Xray probe concurrency. Each permit owns a
+     * slot number naming that instance's separate config/log directory.
+     */
+    const val SING_BOX_MAX_CONCURRENT = 4
+    private val singBoxSemaphore = Semaphore(SING_BOX_MAX_CONCURRENT)
+    private val singBoxSlots = ConcurrentLinkedQueue((0 until SING_BOX_MAX_CONCURRENT).toList())
+
+    /** Runs [block] with a sing-box worker slot, at most [SING_BOX_MAX_CONCURRENT] at once. */
+    suspend fun <T> runSingBox(block: (slot: Int) -> T): T {
+        return singBoxSemaphore.withPermit {
+            val slot = singBoxSlots.poll() ?: 0
+            try {
+                block(slot)
+            } finally {
+                singBoxSlots.offer(slot)
+            }
+        }
+    }
+}
 
 /**
  * Worker that runs a batch of real-ping tests independently.
@@ -79,10 +114,13 @@ class RealPingWorkerService(
         }
     }
 
-    private fun startRealPing(guid: String): Long {
+    private suspend fun startRealPing(guid: String): Long {
         val retFailure = -1L
 
         val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
+        if (config.configType.isSingBoxType()) {
+            return startSingBoxRealPing(config)
+        }
         if (!config.configType.isComplexType()
             && config.configType != EConfigType.HYSTERIA2
             && config.server.isNotNullEmpty()
@@ -101,5 +139,58 @@ class RealPingWorkerService(
             return retFailure
         }
         return CoreNativeManager.measureOutboundDelay(configResult.content, SettingsManager.getDelayTestUrl())
+    }
+
+    /**
+     * Real-delay test for a sing-box profile: an ephemeral core instance
+     * on a free loopback port, then the delay URL fetched through its
+     * mixed inbound. The process is always stopped, success or failure.
+     * Serverless, DNS-tunnel, endpoint and UDP types skip the TCP
+     * pre-check (see [CoreDispatch.shouldTcpPreCheck]).
+     */
+    private suspend fun startSingBoxRealPing(config: ProfileItem): Long {
+        val retFailure = -1L
+        if (CoreDispatch.shouldTcpPreCheck(config.configType, config.server, config.serverPort)) {
+            val tcpTime = SpeedtestManager.socketConnectTime(
+                config.server.orEmpty(),
+                config.serverPort.orEmpty().toInt(),
+                1000,
+            )
+            if (tcpTime <= -1L) {
+                return retFailure
+            }
+        }
+
+        val timeoutMs = SingBoxDelay.timeoutMillis(SettingsManager.getRealPingTimeout())
+        return RealPingExecutionLimiter.runSingBox { slot ->
+            var instance: SingBoxManager.SingBoxInstance? = null
+            try {
+                val port = Utils.findRandomFreePort()
+                val configJson = SingBoxConfigManager.buildConfigForSpeedtest(
+                    profile = config,
+                    socksPort = port,
+                    options = SingBoxConfigManager.builderOptions(context),
+                ).toString()
+                val started = SingBoxManager.startEphemeral(context, configJson, slot)
+                    ?: return@runSingBox retFailure
+                instance = started
+                // Core startup (network joins for serverless types) shares
+                // the test timeout budget with the fetch itself.
+                if (!SingBoxDelay.waitForPort(port, timeoutMs) { started.isRunning() }) {
+                    LogUtil.w(AppConfig.TAG, "sing-box delay test: inbound port never opened")
+                    return@runSingBox retFailure
+                }
+                SingBoxDelay.measureDelay(
+                    socksPort = port,
+                    url = SettingsManager.getDelayTestUrl(),
+                    timeoutMs = timeoutMs,
+                )
+            } catch (e: Exception) {
+                LogUtil.w(AppConfig.TAG, "sing-box delay test failed: ${e.message}")
+                retFailure
+            } finally {
+                instance?.stop()
+            }
+        }
     }
 }
