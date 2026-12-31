@@ -20,11 +20,11 @@ android {
     ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("30.0.16248370")
 
     defaultConfig {
-        applicationId = "com.v2ray.ang"
+        applicationId = "dev.idebugger.v2rayNG"
         minSdk = 24
         targetSdk = 37
-        versionCode = 770
-        versionName = "2.4.10"
+        versionCode = 771
+        versionName = "2.5.0"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {

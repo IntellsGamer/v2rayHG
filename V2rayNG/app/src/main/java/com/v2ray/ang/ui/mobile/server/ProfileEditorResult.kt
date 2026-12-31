@@ -2,17 +2,18 @@ package com.v2ray.ang.ui.mobile.server
 
 import android.app.Activity
 import android.content.Intent
+import com.v2ray.ang.AppConfig
 
 object ProfileEditorResult {
 
     const val EXTRA_ACTION =
-        "com.v2ray.ang.extra.PROFILE_EDITOR_ACTION"
+        "${AppConfig.ANG_PACKAGE}.extra.PROFILE_EDITOR_ACTION"
 
     const val EXTRA_GUID =
-        "com.v2ray.ang.extra.PROFILE_EDITOR_GUID"
+        "${AppConfig.ANG_PACKAGE}.extra.PROFILE_EDITOR_GUID"
 
     const val EXTRA_RESTART_SERVICE =
-        "com.v2ray.ang.extra.PROFILE_EDITOR_RESTART_SERVICE"
+        "${AppConfig.ANG_PACKAGE}.extra.PROFILE_EDITOR_RESTART_SERVICE"
 
     const val ACTION_SAVED = "saved"
     const val ACTION_DELETED = "deleted"

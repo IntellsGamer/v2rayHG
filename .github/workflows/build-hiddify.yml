@@ -1,0 +1,266 @@
+name: Build APK with Hiddify core
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish APKs to (leave blank to build only)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  # hiddify-sing-box (sing-box fork) source revision bundled as the sing-box core.
+  HIDDIFY_SING_BOX_REF: e068b20ba5f205609f4b4bb521c32d073b482098
+  SING_BOX_VERSION: 1.15.0
+  # Upstream default tags (release/DEFAULT_BUILD_TAGS*) plus the extra protocol
+  # tags. with_naive_outbound/with_purego keep the existing naive profiles working.
+  SING_BOX_TAGS: with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_tailscale,with_cloudflared,with_naive_outbound,with_purego,with_usbip,with_openvpn,with_openconnect,with_ikev2,with_sstp,badlinkname,tfogo_checklinkname0,with_grpc,with_awg,with_embedded_tor,with_masque,with_sudoku,with_shadowquic,with_call,with_bond,with_kcp,with_xdrive
+  NDK_VERSION: '30.0.16248370'
+
+jobs:
+  core:
+    name: build hiddify-sing-box core (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a, goarch: arm64, goarm: '' }
+          - { abi: armeabi-v7a, goarch: arm, goarm: '7' }
+          - { abi: x86_64, goarch: amd64, goarm: '' }
+          - { abi: x86, goarch: '386', goarm: '' }
+    steps:
+      - name: Checkout hiddify-sing-box
+        uses: actions/checkout@v7
+        with:
+          repository: hiddify/hiddify-sing-box
+          ref: ${{ env.HIDDIFY_SING_BOX_REF }}
+          submodules: recursive
+          path: hiddify-sing-box
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: hiddify-sing-box/go.mod
+          cache-dependency-path: hiddify-sing-box/go.sum
+
+      # The core runs as a child process from nativeLibraryDir, so it is
+      # packaged as an executable named libsingbox.so under jniLibs/<abi>/.
+      # CGO stays off: the binary must not depend on a libc the app process
+      # does not provide, and every bundled feature is pure Go.
+      - name: Build core for Android ${{ matrix.abi }}
+        working-directory: hiddify-sing-box
+        env:
+          CGO_ENABLED: '0'
+          GOTOOLCHAIN: local
+          GOOS: android
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          set -euo pipefail
+          go version
+          if [ -z "$GOARM" ]; then unset GOARM; fi
+          LDFLAGS="-X 'github.com/sagernet/sing-box/constant.Version=${SING_BOX_VERSION}' $(cat release/LDFLAGS) -s -w -buildid="
+          go build -trimpath -ldflags "$LDFLAGS" -tags "$SING_BOX_TAGS" -o ../libsingbox.so ./cmd/sing-box
+          file ../libsingbox.so
+          ls -la ../libsingbox.so
+
+      - name: Upload core
+        uses: actions/upload-artifact@v7
+        with:
+          name: singbox-${{ matrix.abi }}
+          path: libsingbox.so
+          if-no-files-found: error
+          compression-level: 0
+
+  app:
+    name: build APK
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          submodules: 'recursive'
+          fetch-depth: '0'
+          persist-credentials: false
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
+          cmdline-tools-version: '14742923'
+          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+
+      - name: Install NDK
+        run: |
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --channel=0 \
+            --install "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $GITHUB_ENV
+
+      - name: Restore cached libhevtun
+        id: cache-libhevtun-restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/libs
+          key: libhevtun-${{ runner.os }}-${{ env.NDK_HOME }}-${{ hashFiles('.git/modules/hev-socks5-tunnel/HEAD') }}-${{ hashFiles('compile-hevtun.sh') }}
+
+      - name: Build libhevtun
+        if: steps.cache-libhevtun-restore.outputs.cache-hit != 'true'
+        run: |
+          bash compile-hevtun.sh
+
+      - name: Save libhevtun
+        if: steps.cache-libhevtun-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/libs
+          key: libhevtun-${{ runner.os }}-${{ env.NDK_HOME }}-${{ hashFiles('.git/modules/hev-socks5-tunnel/HEAD') }}-${{ hashFiles('compile-hevtun.sh') }}
+
+      - name: Copy libhevtun
+        run: |
+          cp -r ${{ github.workspace }}/libs ${{ github.workspace }}/V2rayNG/app
+
+      - name: Download sing-box cores
+        uses: actions/download-artifact@v8
+        with:
+          pattern: singbox-*
+          path: core-artifacts
+
+      - name: Install sing-box cores into jniLibs layout
+        run: |
+          set -euo pipefail
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            mkdir -p "V2rayNG/app/libs/$abi"
+            cp "core-artifacts/singbox-$abi/libsingbox.so" "V2rayNG/app/libs/$abi/libsingbox.so"
+            file "V2rayNG/app/libs/$abi/libsingbox.so"
+          done
+          find V2rayNG/app/libs -type f | sort
+
+      - name: Fetch AndroidLibXrayLite tag
+        run: |
+          pushd AndroidLibXrayLite
+          # The aar is downloaded from the release for this tag, so the submodule
+          # has to sit exactly on it. `--abbrev=0` fell back to the nearest older
+          # tag, shipping a core that did not match the submodule source.
+          if ! CURRENT_TAG=$(git describe --tags --exact-match 2>/dev/null); then
+            echo "::error::AndroidLibXrayLite is at $(git rev-parse --short HEAD), which is not a tagged release, so there is no aar that matches it. Tag and release it first."
+            exit 1
+          fi
+          echo "Current tag in this repo: $CURRENT_TAG"
+          echo "CURRENT_TAG=$CURRENT_TAG" >> $GITHUB_ENV
+          popd
+
+      - name: Download libv2ray
+        uses: robinraju/release-downloader@v1.13
+        with:
+          repository: '2dust/AndroidLibXrayLite'
+          tag: ${{ env.CURRENT_TAG }}
+          fileName: 'libv2ray.aar'
+          out-file-path: V2rayNG/app/libs/
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      # Signing: when the APP_KEYSTORE_* secrets are configured the release
+      # APKs are signed with that keystore, exactly like build.yml. Without
+      # them (for example on a fork) a throwaway debug keystore is generated
+      # so the workflow still produces installable APKs; those APKs cannot
+      # update an install signed with a different key.
+      - name: Decode Keystore
+        if: env.APP_KEYSTORE_BASE64 != ''
+        uses: timheuer/base64-to-file@v2.0.0
+        id: android_keystore
+        with:
+          fileName: "android_keystore.jks"
+          encodedString: ${{ secrets.APP_KEYSTORE_BASE64 }}
+
+      - name: Run unit tests and build APK
+        env:
+          KEYSTORE_FILE: ${{ steps.android_keystore.outputs.filePath }}
+          KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.APP_KEYSTORE_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd ${{ github.workspace }}/V2rayNG
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          chmod 755 gradlew
+          ./gradlew :app:testPlaystoreDebugUnitTest -PNDK_VERSION="$NDK_VERSION"
+          ./gradlew licenseFdroidReleaseReport -PNDK_VERSION="$NDK_VERSION"
+          if [ -z "$KEYSTORE_FILE" ] || [ ! -f "$KEYSTORE_FILE" ]; then
+            echo "::warning::APP_KEYSTORE_BASE64 secret not set; signing with a generated debug keystore"
+            KEYSTORE_FILE="$RUNNER_TEMP/debug.keystore"
+            KEYSTORE_PASSWORD="android"
+            KEY_ALIAS="androiddebugkey"
+            KEY_PASSWORD="android"
+            "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE_FILE" \
+              -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          ./gradlew assembleRelease -PNDK_VERSION="$NDK_VERSION" \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_FILE" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Verify sing-box core inside APKs
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          apks=(V2rayNG/app/build/outputs/apk/*/release/*.apk)
+          test "${#apks[@]}" -gt 0
+          for apk in "${apks[@]}"; do
+            echo "== $apk"
+            unzip -l "$apk" | grep -E 'lib/[^/]+/lib(singbox|hev-socks5-tunnel|hevsockstun|gojni)\.so' || true
+            count=$(unzip -l "$apk" | grep -c 'libsingbox\.so' || true)
+            if [ "$count" -eq 0 ]; then
+              echo "::error::$apk does not contain libsingbox.so"
+              exit 1
+            fi
+            case "$apk" in
+              *universal*)
+                if [ "$count" -ne 4 ]; then
+                  echo "::error::$apk should contain libsingbox.so for all 4 ABIs, found $count"
+                  exit 1
+                fi
+                ;;
+            esac
+          done
+          sha256sum "${apks[@]}"
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: v2rayNG-hiddify-apks
+          path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/*/release/*.apk
+          if-no-files-found: error
+
+      - name: Publish release assets
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          apks=(V2rayNG/app/build/outputs/apk/*/release/*.apk)
+          test "${#apks[@]}" -gt 0
+          if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$RELEASE_TAG" \
+              --notes "Android packages with the Hiddify sing-box core (extra protocols: Snell, Mieru, Sudoku, TrustTunnel, SSH, ShadowQUIC, Juicity, GooseRelay, ShadowTLS, DNSTT, MasterDNS, Soar, Psiphon, Tor, WARP, AmneziaWG, OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale, Bond, Call). Separate application ID (dev.idebugger.v2rayNG), so it installs alongside the upstream app."
+          fi
+          gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${apks[@]}"
