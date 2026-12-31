@@ -8,6 +8,10 @@ android {
     namespace = "com.v2ray.ang"
     compileSdk = 37
 
+    // Match CI by default: the NDK strips jniLibs, so its version affects
+    // APK bytes. Keep the override for builds that select a different NDK.
+    ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("30.0.16248370")
+
     defaultConfig {
         applicationId = "dev.idebugger.v2rayNG"
         minSdk = 24
@@ -134,6 +138,14 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.all {
+            // Jupiter tests run beside the older JUnit 4 tests, which the
+            // vintage engine keeps executing.
+            it.useJUnitPlatform()
+        }
+    }
+
 }
 
 dependencies {
@@ -188,6 +200,10 @@ dependencies {
 
     // Testing Libraries
     testImplementation(libs.junit)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.vintage.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     testImplementation(libs.org.mockito.mockito.inline)

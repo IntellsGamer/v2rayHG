@@ -148,7 +148,7 @@ jobs:
         with:
           log-accepted-android-sdk-licenses: false
           cmdline-tools-version: '14742923'
-          packages: 'platforms;android-37.1 build-tools;37.0.0 platform-tools'
+          packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
 
       - name: Install NDK
         run: |
@@ -295,7 +295,7 @@ jobs:
       - name: Upload APKs
         uses: actions/upload-artifact@v7
         with:
-          name: v2rayNG-hiddify-apks
+          name: v2rayHG-apks
           path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/*/release/*.apk
           if-no-files-found: error
 
@@ -312,6 +312,6 @@ jobs:
           if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --title "$RELEASE_TAG" \
-              --notes "Android packages with the Hiddify sing-box core (extra protocols: TUIC, Snell, Mieru, Sudoku, TrustTunnel, SSH, ShadowQUIC, Juicity, GooseRelay, ShadowTLS, DNSTT, MasterDNS, Soar, Psiphon, Tor, WARP, AmneziaWG, OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale, Bond, Call, AnyTLS, Naive). Separate application ID (dev.idebugger.v2rayNG), so it installs alongside the upstream app."
+              --notes "Android packages with the Hiddify sing-box core (extra protocols: TUIC, Snell, Mieru, Sudoku, TrustTunnel, SSH, ShadowQUIC, Juicity, GooseRelay, ShadowTLS, DNSTT, MasterDNS, Soar, Psiphon, Tor, WARP, AmneziaWG, OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale, Bond, Call, AnyTLS, Naive), on the classic Views interface. Separate application ID (dev.idebugger.v2rayNG), so it installs alongside the upstream app."
           fi
           gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${apks[@]}"
