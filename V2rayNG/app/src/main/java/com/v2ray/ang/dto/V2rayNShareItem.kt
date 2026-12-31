@@ -92,7 +92,10 @@ data class V2rayNShareItem(
     /**
      * Returns null for a ConfigType this app cannot represent, so the caller skips only that entry.
      */
-    fun toProfileItem(): ProfileItem? {
+    fun toProfileItem(protoExtraJson: String? = null): ProfileItem? {
+        // ConfigType carries the desktop fork's values, which differ
+        // from this app's for Hysteria2/WireGuard/MASQUE and place
+        // Anytls/Naive at 11/12.
         val configType = when (ConfigType) {
             1 -> EConfigType.VMESS
             2 -> EConfigType.CUSTOM
@@ -101,9 +104,13 @@ data class V2rayNShareItem(
             5 -> EConfigType.VLESS
             6 -> EConfigType.TROJAN
             7 -> EConfigType.HYSTERIA2
-            // 8 -> EConfigType.TUIC
+            8 -> EConfigType.TUIC
             9 -> EConfigType.WIREGUARD
             10 -> EConfigType.HTTP
+            11 -> EConfigType.ANYTLS
+            12 -> EConfigType.NAIVE
+            14 -> EConfigType.MASQUE
+            in 15..38 -> EConfigType.fromInt(ConfigType ?: return null) ?: return null
             101 -> EConfigType.POLICYGROUP
             102 -> EConfigType.PROXYCHAIN
             else -> return null
@@ -185,6 +192,8 @@ data class V2rayNShareItem(
             policyGroupFilter = ProtoExtraObj?.Filter,
             // NOTE: proxyChainProfileList stores remarks, not IndexId
             // proxyChainProfileList = ProtoExtraObj?.ChildItems,
+            // The desktop ProtoExtraObj keys are the singBoxExtra keys.
+            singBoxExtra = if (configType.isSingBoxType()) protoExtraJson else null,
         )
         // profile.description =
         return profile

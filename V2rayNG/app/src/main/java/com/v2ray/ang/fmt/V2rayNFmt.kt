@@ -17,8 +17,8 @@ object V2rayNFmt : FmtBase() {
     fun parse(list: List<String>, subId: String): List<ProfileItem> {
         val idMap = mutableMapOf<String, V2rayNShareItem>()
         val entries = mutableListOf<Pair<V2rayNShareItem, ProfileItem>>()
-        list.mapNotNull(::parseShareItem).forEach { item ->
-            val profile = item.toProfileItem() ?: return@forEach
+        list.mapNotNull(::parseShareItem).forEach { (item, protoExtraJson) ->
+            val profile = item.toProfileItem(protoExtraJson) ?: return@forEach
             // IndexId is optional and only links group members, so it must not merge entries without one.
             val indexId = item.IndexId.orEmpty()
             if (indexId.isEmpty() || idMap.putIfAbsent(indexId, item) == null) {
@@ -51,8 +51,19 @@ object V2rayNFmt : FmtBase() {
         }
     }
 
-    private fun parseShareItem(str: String): V2rayNShareItem? = try {
-        JsonUtil.fromJson(Base64Util.decode(str.substringAfterLast('/')), V2rayNShareItem::class.java)
+    /**
+     * The share item plus its raw ProtoExtraObj JSON: the typed subset
+     * on [V2rayNShareItem] cannot hold every protocol's extra fields,
+     * and the raw object is exactly the singBoxExtra shape.
+     */
+    private fun parseShareItem(str: String): Pair<V2rayNShareItem, String?>? = try {
+        val json = Base64Util.decode(str.substringAfterLast('/'))
+        val item = JsonUtil.fromJson(json, V2rayNShareItem::class.java)
+        val protoExtraJson = JsonUtil.parseString(json)
+            ?.get("ProtoExtraObj")
+            ?.takeIf { it.isJsonObject }
+            ?.toString()
+        item?.let { it to protoExtraJson }
     } catch (e: Exception) {
         LogUtil.e(AppConfig.TAG, "Failed to parse V2rayN share item", e)
         null

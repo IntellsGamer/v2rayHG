@@ -256,6 +256,19 @@ object AppConfig {
     const val TAILSCALE = "tailscale://"
     const val BOND = "bond://"
     const val CALL = "call://"
+    const val ANYTLS = "anytls://"
+    const val NAIVE = "naive://"
+
+    /** Import-only alias schemes other clients write. */
+    const val MIERU_ALIAS = "mieru://"
+    const val SHADOWQUIC_ALIAS = "shadowquic://"
+    const val AMNEZIAWG_ALIAS = "amneziawg://"
+    const val NAIVE_HTTPS = "naive+https://"
+    const val NAIVE_QUIC = "naive+quic://"
+
+    // DNS tunnel link of the dnst URL spec; the transport in the path
+    // (dnstt/vaydns/masterdns) decides which profile type it imports as.
+    const val DNST = "dnst://"
 
     /** Give a good name to this, IDK*/
     const val VPN = "VPN"

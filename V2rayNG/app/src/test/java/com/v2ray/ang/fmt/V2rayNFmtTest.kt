@@ -32,8 +32,16 @@ class V2rayNFmtTest {
             "sub",
         )
 
-        assertEquals(listOf("hy2", "trojan"), profiles.map { it.remarks })
-        assertEquals(listOf(EConfigType.HYSTERIA2, EConfigType.TROJAN), profiles.map { it.configType })
+        // TUIC (8) and Anytls (11) import as sing-box types; only the
+        // desktop Outbound type (13) is skipped.
+        assertEquals(listOf("hy2", "tuic", "anytls", "trojan"), profiles.map { it.remarks })
+        assertEquals(
+            listOf(
+                EConfigType.HYSTERIA2, EConfigType.TUIC,
+                EConfigType.ANYTLS, EConfigType.TROJAN,
+            ),
+            profiles.map { it.configType },
+        )
     }
 
     @Test
