@@ -19,6 +19,11 @@ first-class profiles here too. It is the Android counterpart of the
 [desktop v2rayN fork](https://github.com/IntellsGamer/v2rayN), and
 profiles move between the two by share link.
 
+The interface is the classic Views/XML UI of upstream v2rayNG 2.2.6,
+kept as-is; the extra protocols and the second core are grafted
+underneath it. MASQUE and custom-outbound profiles are also supported
+on the Xray core.
+
 **It installs alongside stock v2rayNG.** The application ID is
 `dev.idebugger.v2rayNG`, so this fork and the upstream app coexist on
 one device with separate profiles and settings; nothing is overwritten.
@@ -58,9 +63,9 @@ All 26 types import from share links and subscriptions, export back to
 share links, and can be added and edited manually in the app, including
 the protocol-specific fields. Real-delay tests cover them too: a
 short-lived sing-box instance is started per test and the delay URL is
-fetched through it (serverless, DNS-tunnel, endpoint and UDP types skip
-the TCP pre-check, and TCP ping only applies where the profile address
-has a TCP listener).
+fetched through it, with DNS resolved through the profile itself and no
+TCP pre-check, so UDP-only, serverless and DNS-tunnel types measure
+correctly.
 
 ### How the sing-box core runs
 
@@ -72,10 +77,18 @@ VPN mode feeds that inbound through the existing hev tun2socks tunnel
 (forced on for sing-box profiles, since this core gets no TUN
 interface), proxy-only mode uses the inbound alone, and root mode's
 hev instance forwards to the same port, so all three run modes work
-with every protocol. Stopping, restarting, switching profiles and
-network handovers stop and start the process with the session, the
-speed notification reads the core's clash API totals, and the
-current-server delay test fetches through the running inbound.
+with every protocol. Stopping, restarting and switching profiles stop
+and start the process with the session, the speed notification reads
+the core's clash API totals, and the current-server delay test fetches
+through the running inbound.
+
+The core runs as a child process rather than an embedded library on
+purpose. The available gomobile wrappers pin an older core and a forked
+gomobile toolchain, their APIs have since moved, their protocol
+registries omit most of the protocols above, and a gomobile AAR would
+collide with the Xray core's own Go runtime in the same process
+(duplicate `libgojni.so` / `go.Seq`). A child process keeps the full
+upstream core, at its current version, with no such collision.
 
 ---
 
