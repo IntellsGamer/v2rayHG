@@ -1010,6 +1010,26 @@ class SingBoxOutboundBuilderTest {
                 config.getAsJsonObject("route")["final"].asString,
                 "$type",
             )
+            // Child-process core: no platform interface monitor to detect.
+            assertFalse(
+                config.getAsJsonObject("route").has("auto_detect_interface"),
+                "auto_detect_interface $type",
+            )
+            // DNS must resolve through the proxy, never a hardcoded
+            // foreign UDP resolver dialed direct.
+            val dns = config.getAsJsonObject("dns")
+            assertEquals("dns-remote", dns["final"].asString, "$type")
+            val dnsServers = dns.getAsJsonArray("servers")
+                .map { it.asJsonObject }
+            assertEquals(
+                "proxy",
+                dnsServers.first { it["tag"].asString == "dns-remote" }["detour"].asString,
+                "$type",
+            )
+            assertFalse(
+                dnsServers.any { it["server"]?.asString == "8.8.8.8" },
+                "hardcoded resolver $type",
+            )
             val tags = config.getAsJsonArray("outbounds")
                 .map { it.asJsonObject["tag"].asString } +
                 (config.getAsJsonArray("endpoints")

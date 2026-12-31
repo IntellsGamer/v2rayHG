@@ -87,9 +87,50 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  check-config:
+    name: sing-box check generated config shapes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout hiddify-sing-box
+        uses: actions/checkout@v7
+        with:
+          repository: hiddify/hiddify-sing-box
+          ref: ${{ env.HIDDIFY_SING_BOX_REF }}
+          submodules: recursive
+          path: hiddify-sing-box
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: hiddify-sing-box/go.mod
+          cache-dependency-path: hiddify-sing-box/go.sum
+
+      # The real core validates the exact config shape the delay test
+      # generates, so a shape the core rejects fails CI, not the device.
+      - name: Build linux core and check fixtures
+        working-directory: hiddify-sing-box
+        env:
+          CGO_ENABLED: '1'
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          LDFLAGS="-X 'github.com/sagernet/sing-box/constant.Version=${SING_BOX_VERSION}' $(cat release/LDFLAGS) -s -w -buildid="
+          go build -trimpath -ldflags "$LDFLAGS" -tags "$SING_BOX_TAGS" -o ../sing-box-check ./cmd/sing-box
+          ../sing-box-check version
+          for fixture in ../.github/check/*.json; do
+            echo "check $fixture"
+            ../sing-box-check check -c "$fixture"
+          done
+
   app:
     name: build APK
-    needs: core
+    needs: [core, check-config]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
