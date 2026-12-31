@@ -29,10 +29,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { abi: arm64-v8a, goarch: arm64, goarm: '' }
-          - { abi: armeabi-v7a, goarch: arm, goarm: '7' }
-          - { abi: x86_64, goarch: amd64, goarm: '' }
-          - { abi: x86, goarch: '386', goarm: '' }
+          - { abi: arm64-v8a, goarch: arm64, goarm: '', clang: aarch64-linux-android24-clang }
+          - { abi: armeabi-v7a, goarch: arm, goarm: '7', clang: armv7a-linux-androideabi24-clang }
+          - { abi: x86_64, goarch: amd64, goarm: '', clang: x86_64-linux-android24-clang }
+          - { abi: x86, goarch: '386', goarm: '', clang: i686-linux-android24-clang }
     steps:
       - name: Checkout hiddify-sing-box
         uses: actions/checkout@v7
@@ -48,20 +48,30 @@ jobs:
           go-version-file: hiddify-sing-box/go.mod
           cache-dependency-path: hiddify-sing-box/go.sum
 
+      - name: Install NDK
+        run: |
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --channel=0 \
+            --install "ndk;$NDK_VERSION"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> $GITHUB_ENV
+
       # The core runs as a child process from nativeLibraryDir, so it is
       # packaged as an executable named libsingbox.so under jniLibs/<abi>/.
-      # CGO stays off: the binary must not depend on a libc the app process
-      # does not provide, and every bundled feature is pure Go.
+      # CGO is on with the NDK clang: purego (naive outbound) needs cgo
+      # dlopen wrappers on Android and does not compile with CGO off.
       - name: Build core for Android ${{ matrix.abi }}
         working-directory: hiddify-sing-box
         env:
-          CGO_ENABLED: '0'
+          CGO_ENABLED: '1'
+          CLANG_TARGET: ${{ matrix.clang }}
           GOTOOLCHAIN: local
           GOOS: android
           GOARCH: ${{ matrix.goarch }}
           GOARM: ${{ matrix.goarm }}
         run: |
           set -euo pipefail
+          export CC="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG_TARGET"
+          "$CC" --version | head -1
           go version
           if [ -z "$GOARM" ]; then unset GOARM; fi
           LDFLAGS="-X 'github.com/sagernet/sing-box/constant.Version=${SING_BOX_VERSION}' $(cat release/LDFLAGS) -s -w -buildid="
