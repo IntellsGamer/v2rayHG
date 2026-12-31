@@ -2,10 +2,10 @@
 
 ### An Android GUI client. Support [Xray](https://github.com/XTLS/Xray-core) and [sing-box](https://github.com/SagerNet/sing-box) and others
 
-[![Release](https://img.shields.io/github/v/release/IntellsGamer/v2rayNG?logo=github&label=Release)](https://github.com/IntellsGamer/v2rayNG/releases)
-[![Downloads](https://img.shields.io/github/downloads/IntellsGamer/v2rayNG/latest/total?logo=github&label=Downloads)](https://github.com/IntellsGamer/v2rayNG/releases)
+[![Release](https://img.shields.io/github/v/release/IntellsGamer/v2rayHG?logo=github&label=Release)](https://github.com/IntellsGamer/v2rayHG/releases)
+[![Downloads](https://img.shields.io/github/downloads/IntellsGamer/v2rayHG/latest/total?logo=github&label=Downloads)](https://github.com/IntellsGamer/v2rayHG/releases)
 
-[![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=fff)](https://github.com/IntellsGamer/v2rayNG/releases)
+[![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=fff)](https://github.com/IntellsGamer/v2rayHG/releases)
 [![API](https://img.shields.io/badge/API-24%2B-yellow.svg?style=flat)](https://developer.android.com/about/versions/lollipop)
 
 ---
@@ -148,18 +148,18 @@ Download the latest release here:
 
 在这里下载最新版本：
 
-[https://github.com/IntellsGamer/v2rayNG/releases](https://github.com/IntellsGamer/v2rayNG/releases)
+[https://github.com/IntellsGamer/v2rayHG/releases](https://github.com/IntellsGamer/v2rayHG/releases)
 
 Pick the APK for your device's CPU architecture. Most phones are
 **arm64-v8a**; if unsure, that is the one to try first.
 
 | APK | For |
 | --- | --- |
-| `v2rayNG_<version>_arm64-v8a.apk` | Most modern phones (64-bit ARM) |
-| `v2rayNG_<version>_armeabi-v7a.apk` | Older 32-bit ARM devices |
-| `v2rayNG_<version>_x86_64.apk` | 64-bit x86 emulators and Chromebooks |
-| `v2rayNG_<version>_x86.apk` | 32-bit x86 emulators |
-| `v2rayNG_<version>_universal.apk` | All architectures in one file, much larger |
+| `v2rayHG_<version>_arm64-v8a.apk` | Most modern phones (64-bit ARM) |
+| `v2rayHG_<version>_armeabi-v7a.apk` | Older 32-bit ARM devices |
+| `v2rayHG_<version>_x86_64.apk` | 64-bit x86 emulators and Chromebooks |
+| `v2rayHG_<version>_x86.apk` | 32-bit x86 emulators |
+| `v2rayHG_<version>_universal.apk` | All architectures in one file, much larger |
 
 Each release is signed with the same key, so a new version installs
 over the previous one in place, keeping profiles and settings. The
@@ -182,7 +182,7 @@ General usage is unchanged from upstream v2rayNG; see the
 [upstream wiki](https://github.com/2dust/v2rayNG/wiki) for usage guides
 and configuration details. Fork-specific changes are described above,
 and issues with this fork belong in
-[this repository's issue tracker](https://github.com/IntellsGamer/v2rayNG/issues).
+[this repository's issue tracker](https://github.com/IntellsGamer/v2rayHG/issues).
 
 ### Geoip and Geosite
 
