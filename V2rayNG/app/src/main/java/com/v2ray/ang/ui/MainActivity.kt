@@ -334,6 +334,11 @@ class MainActivity : HelperBaseActivity(), NavigationView.OnNavigationItemSelect
             true
         }
 
+        in singBoxManualAddTypes -> {
+            importManually(singBoxManualAddTypes.getValue(item.itemId).value)
+            true
+        }
+
         R.id.export_all -> {
             exportAll()
             true
@@ -383,6 +388,37 @@ class MainActivity : HelperBaseActivity(), NavigationView.OnNavigationItemSelect
         else -> super.onOptionsItemSelected(item)
     }
 
+    /** Manual-add menu entries for the sing-box types and MASQUE. */
+    private val singBoxManualAddTypes = mapOf(
+        R.id.import_manually_masque to EConfigType.MASQUE,
+        R.id.import_manually_tuic to EConfigType.TUIC,
+        R.id.import_manually_snell to EConfigType.SNELL,
+        R.id.import_manually_mieru to EConfigType.MIERU,
+        R.id.import_manually_sudoku to EConfigType.SUDOKU,
+        R.id.import_manually_trusttunnel to EConfigType.TRUSTTUNNEL,
+        R.id.import_manually_ssh to EConfigType.SSH,
+        R.id.import_manually_shadowquic to EConfigType.SHADOWQUIC,
+        R.id.import_manually_juicity to EConfigType.JUICITY,
+        R.id.import_manually_gooserelay to EConfigType.GOOSERELAY,
+        R.id.import_manually_shadowtls to EConfigType.SHADOWTLS,
+        R.id.import_manually_dnstt to EConfigType.DNSTT,
+        R.id.import_manually_masterdns to EConfigType.MASTERDNS,
+        R.id.import_manually_soar to EConfigType.SOAR,
+        R.id.import_manually_psiphon to EConfigType.PSIPHON,
+        R.id.import_manually_tor to EConfigType.TOR,
+        R.id.import_manually_warp to EConfigType.WARP,
+        R.id.import_manually_amneziawg to EConfigType.AMNEZIAWG,
+        R.id.import_manually_openvpn to EConfigType.OPENVPN,
+        R.id.import_manually_openconnect to EConfigType.OPENCONNECT,
+        R.id.import_manually_ikev2 to EConfigType.IKEV2,
+        R.id.import_manually_sstp to EConfigType.SSTP,
+        R.id.import_manually_tailscale to EConfigType.TAILSCALE,
+        R.id.import_manually_bond to EConfigType.BOND,
+        R.id.import_manually_call to EConfigType.CALL,
+        R.id.import_manually_anytls to EConfigType.ANYTLS,
+        R.id.import_manually_naive to EConfigType.NAIVE,
+    )
+
     private fun importManually(createConfigType: Int) {
         if (createConfigType == EConfigType.POLICYGROUP.value) {
             startActivity(
@@ -397,11 +433,18 @@ class MainActivity : HelperBaseActivity(), NavigationView.OnNavigationItemSelect
                     .setClass(this, ServerProxyChainActivity::class.java)
             )
         } else {
+            val type = EConfigType.fromInt(createConfigType)
+            val activityClass =
+                if (type?.isSingBoxType() == true || type == EConfigType.MASQUE) {
+                    ServerSingBoxActivity::class.java
+                } else {
+                    ServerActivity::class.java
+                }
             startActivity(
                 Intent()
                     .putExtra("createConfigType", createConfigType)
                     .putExtra("subscriptionId", mainViewModel.subscriptionId)
-                    .setClass(this, ServerActivity::class.java)
+                    .setClass(this, activityClass)
             )
         }
     }

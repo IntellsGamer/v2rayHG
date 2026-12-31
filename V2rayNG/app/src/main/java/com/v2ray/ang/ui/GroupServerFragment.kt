@@ -176,10 +176,15 @@ class GroupServerFragment : BaseFragment<FragmentGroupServerBinding>(),
      * @param profile The server configuration
      */
     private fun editServer(guid: String, profile: ProfileItem) {
-        val activityClass = when (profile.configType) {
-            EConfigType.CUSTOM -> ServerCustomConfigActivity::class.java
-            EConfigType.POLICYGROUP -> ServerGroupActivity::class.java
-            EConfigType.PROXYCHAIN -> ServerProxyChainActivity::class.java
+        val activityClass = when {
+            profile.configType == EConfigType.CUSTOM ||
+                    profile.configType == EConfigType.CUSTOM_OUTBOUND ->
+                ServerCustomConfigActivity::class.java
+            profile.configType == EConfigType.POLICYGROUP -> ServerGroupActivity::class.java
+            profile.configType == EConfigType.PROXYCHAIN -> ServerProxyChainActivity::class.java
+            profile.configType.isSingBoxType() ||
+                    profile.configType == EConfigType.MASQUE ->
+                ServerSingBoxActivity::class.java
             else -> ServerActivity::class.java
         }
 

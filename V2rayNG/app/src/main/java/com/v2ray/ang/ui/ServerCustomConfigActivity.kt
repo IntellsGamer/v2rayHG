@@ -15,6 +15,7 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.extension.toastSuccess
 import com.v2ray.ang.fmt.CustomFmt
+import com.v2ray.ang.fmt.CustomOutboundFmt
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsChangeManager
@@ -31,10 +32,16 @@ class ServerCustomConfigActivity : BaseActivity() {
                 && editGuid == MmkvManager.getSelectServer()
     }
 
+    /** CUSTOM_OUTBOUND profiles hold a single outbound object as raw text. */
+    private val configType: EConfigType
+        get() = MmkvManager.decodeServerConfig(editGuid)?.configType
+            ?.takeIf { it == EConfigType.CUSTOM_OUTBOUND }
+            ?: EConfigType.CUSTOM
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         //setContentView(binding.root)
-        setContentViewWithToolbar(binding.root, showHomeAsUp = true, title = EConfigType.CUSTOM.toString())
+        setContentViewWithToolbar(binding.root, showHomeAsUp = true, title = configType.toString())
 
         if (!Utils.getDarkModeStatus(this)) {
             binding.editor.colorScheme = EditorTheme.INTELLIJ_LIGHT
@@ -77,15 +84,20 @@ class ServerCustomConfigActivity : BaseActivity() {
             return false
         }
 
-        val profileItem = try {
-            CustomFmt.parse(binding.editor.text.toString())
+        val (profileItem, rawContent) = try {
+            if (configType == EConfigType.CUSTOM_OUTBOUND) {
+                CustomOutboundFmt.parse(binding.editor.text.toString())
+            } else {
+                CustomFmt.parse(binding.editor.text.toString()) to
+                        binding.editor.text.toString()
+            }
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to parse custom configuration", e)
             toast("${getString(R.string.toast_malformed_josn)} ${e.cause?.message}")
             return false
         }
 
-        val config = MmkvManager.decodeServerConfig(editGuid) ?: ProfileItem.create(EConfigType.CUSTOM)
+        val config = MmkvManager.decodeServerConfig(editGuid) ?: ProfileItem.create(configType)
         binding.etRemarks.text.let {
             config.remarks = if (it.isNullOrEmpty()) profileItem?.remarks.orEmpty() else it.toString()
         }
@@ -93,8 +105,8 @@ class ServerCustomConfigActivity : BaseActivity() {
         config.serverPort = profileItem?.serverPort
         config.description = AngConfigManager.generateDescription(config)
 
-        MmkvManager.encodeServerConfig(editGuid, config)
-        MmkvManager.encodeServerRaw(editGuid, binding.editor.text.toString())
+        val savedGuid = MmkvManager.encodeServerConfig(editGuid, config)
+        MmkvManager.encodeServerRaw(savedGuid, rawContent)
         if (isRunning) {
             SettingsChangeManager.makeRestartService()
         }

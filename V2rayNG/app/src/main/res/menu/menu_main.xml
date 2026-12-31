@@ -64,6 +64,114 @@
                 android:id="@+id/import_manually_hysteria2"
                 android:title="@string/menu_item_import_config_manually_hysteria2"
                 app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_masque"
+                android:title="@string/menu_item_import_config_manually_masque"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_tuic"
+                android:title="@string/menu_item_import_config_manually_tuic"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_snell"
+                android:title="@string/menu_item_import_config_manually_snell"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_mieru"
+                android:title="@string/menu_item_import_config_manually_mieru"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_sudoku"
+                android:title="@string/menu_item_import_config_manually_sudoku"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_trusttunnel"
+                android:title="@string/menu_item_import_config_manually_trusttunnel"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_ssh"
+                android:title="@string/menu_item_import_config_manually_ssh"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_shadowquic"
+                android:title="@string/menu_item_import_config_manually_shadowquic"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_juicity"
+                android:title="@string/menu_item_import_config_manually_juicity"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_gooserelay"
+                android:title="@string/menu_item_import_config_manually_gooserelay"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_shadowtls"
+                android:title="@string/menu_item_import_config_manually_shadowtls"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_dnstt"
+                android:title="@string/menu_item_import_config_manually_dnstt"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_masterdns"
+                android:title="@string/menu_item_import_config_manually_masterdns"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_soar"
+                android:title="@string/menu_item_import_config_manually_soar"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_psiphon"
+                android:title="@string/menu_item_import_config_manually_psiphon"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_tor"
+                android:title="@string/menu_item_import_config_manually_tor"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_warp"
+                android:title="@string/menu_item_import_config_manually_warp"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_amneziawg"
+                android:title="@string/menu_item_import_config_manually_amneziawg"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_openvpn"
+                android:title="@string/menu_item_import_config_manually_openvpn"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_openconnect"
+                android:title="@string/menu_item_import_config_manually_openconnect"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_ikev2"
+                android:title="@string/menu_item_import_config_manually_ikev2"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_sstp"
+                android:title="@string/menu_item_import_config_manually_sstp"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_tailscale"
+                android:title="@string/menu_item_import_config_manually_tailscale"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_bond"
+                android:title="@string/menu_item_import_config_manually_bond"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_call"
+                android:title="@string/menu_item_import_config_manually_call"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_anytls"
+                android:title="@string/menu_item_import_config_manually_anytls"
+                app:showAsAction="never" />
+            <item
+                android:id="@+id/import_manually_naive"
+                android:title="@string/menu_item_import_config_manually_naive"
+                app:showAsAction="never" />
         </menu>
     </item>
     <item
