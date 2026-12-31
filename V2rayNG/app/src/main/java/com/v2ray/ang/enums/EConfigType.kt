@@ -11,7 +11,7 @@ enum class EConfigType(val value: Int, val protocolScheme: String) {
     TROJAN(6, AppConfig.TROJAN),
     WIREGUARD(7, AppConfig.WIREGUARD),
 
-    //    TUIC(8, AppConfig.TUIC),
+    TUIC(8, AppConfig.TUIC),
     HYSTERIA2(9, AppConfig.HYSTERIA2),
     HYSTERIA(900, AppConfig.HYSTERIA),
     HTTP(10, AppConfig.HTTP),
@@ -42,18 +42,24 @@ enum class EConfigType(val value: Int, val protocolScheme: String) {
     BOND(37, AppConfig.BOND),
     CALL(38, AppConfig.CALL),
 
+    // Desktop values 11/12 are Anytls/Naive; 11 is MASQUE here, so these
+    // take the next free values after the desktop range.
+    ANYTLS(39, AppConfig.ANYTLS),
+    NAIVE(40, AppConfig.NAIVE),
+
     POLICYGROUP(101, AppConfig.CUSTOM),
-    PROXYCHAIN(102, AppConfig.CUSTOM);
+    PROXYCHAIN(102, AppConfig.CUSTOM),
+    CUSTOM_OUTBOUND(103, AppConfig.CUSTOM);
 
     /** True for profile types served by the sing-box core instead of Xray. */
     fun isSingBoxType(): Boolean = this in SING_BOX_TYPES
 
     companion object {
         private val SING_BOX_TYPES = setOf(
-            SNELL, MIERU, SUDOKU, TRUSTTUNNEL, SSH, SHADOWQUIC, JUICITY,
+            TUIC, SNELL, MIERU, SUDOKU, TRUSTTUNNEL, SSH, SHADOWQUIC, JUICITY,
             GOOSERELAY, SHADOWTLS, DNSTT, MASTERDNS, SOAR, PSIPHON, TOR,
             WARP, AMNEZIAWG, OPENVPN, OPENCONNECT, IKEV2, SSTP, TAILSCALE,
-            BOND, CALL,
+            BOND, CALL, ANYTLS, NAIVE,
         )
 
         fun fromInt(value: Int) = entries.firstOrNull { it.value == value }

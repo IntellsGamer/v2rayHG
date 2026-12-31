@@ -13,13 +13,43 @@ import com.v2ray.ang.dto.entities.SubscriptionCache
 import com.v2ray.ang.dto.entities.SubscriptionItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.fmt.AmneziaWgFmt
+import com.v2ray.ang.fmt.AnytlsFmt
+import com.v2ray.ang.fmt.BondFmt
+import com.v2ray.ang.fmt.CallFmt
 import com.v2ray.ang.fmt.CustomFmt
+import com.v2ray.ang.fmt.CustomOutboundFmt
+import com.v2ray.ang.fmt.DnstFmt
+import com.v2ray.ang.fmt.DnsttFmt
+import com.v2ray.ang.fmt.GooseRelayFmt
 import com.v2ray.ang.fmt.Hysteria2Fmt
+import com.v2ray.ang.fmt.Ikev2Fmt
+import com.v2ray.ang.fmt.JuicityFmt
+import com.v2ray.ang.fmt.MasqueFmt
+import com.v2ray.ang.fmt.MasterDnsFmt
+import com.v2ray.ang.fmt.MieruFmt
+import com.v2ray.ang.fmt.NaiveFmt
+import com.v2ray.ang.fmt.OpenConnectFmt
+import com.v2ray.ang.fmt.OpenVpnFmt
+import com.v2ray.ang.fmt.PsiphonFmt
+import com.v2ray.ang.fmt.ShadowQuicFmt
+import com.v2ray.ang.fmt.ShadowTlsFmt
 import com.v2ray.ang.fmt.ShadowsocksFmt
+import com.v2ray.ang.fmt.SnellFmt
+import com.v2ray.ang.fmt.SoarFmt
 import com.v2ray.ang.fmt.SocksFmt
+import com.v2ray.ang.fmt.SshFmt
+import com.v2ray.ang.fmt.SstpFmt
+import com.v2ray.ang.fmt.SudokuFmt
+import com.v2ray.ang.fmt.TailscaleFmt
+import com.v2ray.ang.fmt.TorFmt
 import com.v2ray.ang.fmt.TrojanFmt
+import com.v2ray.ang.fmt.TrustTunnelFmt
+import com.v2ray.ang.fmt.TuicFmt
+import com.v2ray.ang.fmt.V2rayNFmt
 import com.v2ray.ang.fmt.VlessFmt
 import com.v2ray.ang.fmt.VmessFmt
+import com.v2ray.ang.fmt.WarpFmt
 import com.v2ray.ang.fmt.WireguardFmt
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
@@ -42,7 +72,40 @@ object AngConfigManager {
             EConfigType.VLESS.protocolScheme to VlessFmt::parse,
             EConfigType.WIREGUARD.protocolScheme to WireguardFmt::parse,
             EConfigType.HYSTERIA2.protocolScheme to Hysteria2Fmt::parse,
-            AppConfig.HY2 to Hysteria2Fmt::parse
+            EConfigType.MASQUE.protocolScheme to MasqueFmt::parse,
+            AppConfig.HY2 to Hysteria2Fmt::parse,
+            EConfigType.TUIC.protocolScheme to TuicFmt::parse,
+            EConfigType.ANYTLS.protocolScheme to AnytlsFmt::parse,
+            EConfigType.NAIVE.protocolScheme to NaiveFmt::parse,
+            AppConfig.NAIVE_HTTPS to NaiveFmt::parse,
+            AppConfig.NAIVE_QUIC to NaiveFmt::parse,
+            EConfigType.SNELL.protocolScheme to SnellFmt::parse,
+            EConfigType.MIERU.protocolScheme to MieruFmt::parse,
+            AppConfig.MIERU_ALIAS to MieruFmt::parse,
+            EConfigType.SUDOKU.protocolScheme to SudokuFmt::parse,
+            EConfigType.TRUSTTUNNEL.protocolScheme to TrustTunnelFmt::parse,
+            EConfigType.SSH.protocolScheme to SshFmt::parse,
+            EConfigType.SHADOWQUIC.protocolScheme to ShadowQuicFmt::parse,
+            AppConfig.SHADOWQUIC_ALIAS to ShadowQuicFmt::parse,
+            EConfigType.JUICITY.protocolScheme to JuicityFmt::parse,
+            EConfigType.GOOSERELAY.protocolScheme to GooseRelayFmt::parse,
+            EConfigType.SHADOWTLS.protocolScheme to ShadowTlsFmt::parse,
+            EConfigType.DNSTT.protocolScheme to DnsttFmt::parse,
+            EConfigType.MASTERDNS.protocolScheme to MasterDnsFmt::parse,
+            EConfigType.SOAR.protocolScheme to SoarFmt::parse,
+            AppConfig.DNST to DnstFmt::parse,
+            EConfigType.PSIPHON.protocolScheme to PsiphonFmt::parse,
+            EConfigType.TOR.protocolScheme to TorFmt::parse,
+            EConfigType.WARP.protocolScheme to WarpFmt::parse,
+            EConfigType.AMNEZIAWG.protocolScheme to AmneziaWgFmt::parse,
+            AppConfig.AMNEZIAWG_ALIAS to AmneziaWgFmt::parse,
+            EConfigType.OPENVPN.protocolScheme to OpenVpnFmt::parse,
+            EConfigType.OPENCONNECT.protocolScheme to OpenConnectFmt::parse,
+            EConfigType.IKEV2.protocolScheme to Ikev2Fmt::parse,
+            EConfigType.SSTP.protocolScheme to SstpFmt::parse,
+            EConfigType.TAILSCALE.protocolScheme to TailscaleFmt::parse,
+            EConfigType.BOND.protocolScheme to BondFmt::parse,
+            EConfigType.CALL.protocolScheme to CallFmt::parse,
         )
     }
 
@@ -150,7 +213,13 @@ object AngConfigManager {
         try {
             val config = MmkvManager.decodeServerConfig(guid) ?: return ""
 
-            return config.configType.protocolScheme + when (config.configType) {
+            // Naive links carry naive+https/naive+quic, never naive://.
+            val scheme = if (config.configType == EConfigType.NAIVE) {
+                NaiveFmt.scheme(config)
+            } else {
+                config.configType.protocolScheme
+            }
+            return scheme + when (config.configType) {
                 EConfigType.VMESS -> VmessFmt.toUri(config)
                 EConfigType.SHADOWSOCKS -> ShadowsocksFmt.toUri(config)
                 EConfigType.SOCKS -> SocksFmt.toUri(config)
@@ -158,6 +227,33 @@ object AngConfigManager {
                 EConfigType.TROJAN -> TrojanFmt.toUri(config)
                 EConfigType.WIREGUARD -> WireguardFmt.toUri(config)
                 EConfigType.HYSTERIA2 -> Hysteria2Fmt.toUri(config)
+                EConfigType.MASQUE -> MasqueFmt.toUri(config)
+                EConfigType.TUIC -> TuicFmt.toUri(config)
+                EConfigType.ANYTLS -> AnytlsFmt.toUri(config)
+                EConfigType.NAIVE -> NaiveFmt.toUri(config)
+                EConfigType.SNELL -> SnellFmt.toUri(config)
+                EConfigType.MIERU -> MieruFmt.toUri(config)
+                EConfigType.SUDOKU -> SudokuFmt.toUri(config)
+                EConfigType.TRUSTTUNNEL -> TrustTunnelFmt.toUri(config)
+                EConfigType.SSH -> SshFmt.toUri(config)
+                EConfigType.SHADOWQUIC -> ShadowQuicFmt.toUri(config)
+                EConfigType.JUICITY -> JuicityFmt.toUri(config)
+                EConfigType.GOOSERELAY -> GooseRelayFmt.toUri(config)
+                EConfigType.SHADOWTLS -> ShadowTlsFmt.toUri(config)
+                EConfigType.DNSTT -> DnsttFmt.toUri(config)
+                EConfigType.MASTERDNS -> MasterDnsFmt.toUri(config)
+                EConfigType.SOAR -> SoarFmt.toUri(config)
+                EConfigType.PSIPHON -> PsiphonFmt.toUri(config)
+                EConfigType.TOR -> TorFmt.toUri(config)
+                EConfigType.WARP -> WarpFmt.toUri(config)
+                EConfigType.AMNEZIAWG -> AmneziaWgFmt.toUri(config)
+                EConfigType.OPENVPN -> OpenVpnFmt.toUri(config)
+                EConfigType.OPENCONNECT -> OpenConnectFmt.toUri(config)
+                EConfigType.IKEV2 -> Ikev2Fmt.toUri(config)
+                EConfigType.SSTP -> SstpFmt.toUri(config)
+                EConfigType.TAILSCALE -> TailscaleFmt.toUri(config)
+                EConfigType.BOND -> BondFmt.toUri(config)
+                EConfigType.CALL -> CallFmt.toUri(config)
                 else -> {}
             }
         } catch (e: Exception) {
@@ -241,15 +337,21 @@ object AngConfigManager {
 
             // Parse all configs first (no I/O during parsing)
             val configs = mutableListOf<ProfileItem>()
+            val v2raynLines = mutableListOf<String>()
             servers.lines()
                 .distinct()
                 .reversed()
                 .forEach {
-                    val config = parseConfig(it, subid, subItem)
-                    if (config != null) {
-                        configs.add(config)
+                    if (it.startsWith(AppConfig.V2RAYNFMTS, ignoreCase = true)) {
+                        v2raynLines.add(it)
+                    } else {
+                        val config = parseConfig(it, subid, subItem)
+                        if (config != null) {
+                            configs.add(config)
+                        }
                     }
                 }
+            configs.addAll(V2rayNFmt.parse(v2raynLines, subid))
 
             // Batch save all parsed configs (only one serverList read/write)
             if (configs.isNotEmpty()) {
@@ -378,6 +480,26 @@ object AngConfigManager {
     }
 
     /**
+     * Saves parsed profiles with their raw configuration text, replacing
+     * the subscription's existing profiles unless appending.
+     */
+    private fun saveParsedProfiles(
+        configs: List<Pair<ProfileItem, String?>>,
+        subid: String,
+        append: Boolean,
+    ) {
+        if (!append) {
+            MmkvManager.removeServerViaSubid(subid)
+        }
+        configs.forEach { (config, rawConfig) ->
+            val key = MmkvManager.encodeServerConfig("", config)
+            if (rawConfig != null) {
+                MmkvManager.encodeServerRaw(key, rawConfig)
+            }
+        }
+    }
+
+    /**
      * Parses a custom configuration server.
      *
      * @param server The server string.
@@ -438,9 +560,43 @@ object AngConfigManager {
                 LogUtil.e(AppConfig.TAG, "Failed to parse custom config server as single config", e)
             }
             return 0
-        } else if (server.startsWith("[Interface]") && server.contains("[Peer]")) {
+        } else if (!server.contains("outbounds") && server.contains("protocol")) {
             try {
-                val config = WireguardFmt.parseWireguardConfFile(server) ?: return R.string.toast_incorrect_protocol
+                val (config, rawOutbound) = CustomOutboundFmt.parse(server)
+                config.subscriptionId = subid
+                config.description = generateDescription(config)
+                saveParsedProfiles(
+                    configs = listOf(config to rawOutbound),
+                    subid = subid,
+                    append = append,
+                )
+                return 1
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to parse custom outbound", e)
+            }
+            return 0
+        } else if (server.contains("[Interface]", ignoreCase = true)
+            && server.contains("[Peer]", ignoreCase = true)
+        ) {
+            try {
+                // A .conf carrying AmneziaWG values imports as AmneziaWG,
+                // one profile per peer.
+                if (AmneziaWgFmt.hasAmneziaValues(server)) {
+                    val configs = AmneziaWgFmt.parseConfig(server).orEmpty()
+                    if (configs.isEmpty()) return 0
+                    configs.forEach { config ->
+                        config.subscriptionId = subid
+                        config.description = generateDescription(config)
+                    }
+                    saveParsedProfiles(
+                        configs = configs.map { it to server },
+                        subid = subid,
+                        append = append,
+                    )
+                    return configs.size
+                }
+                val config = WireguardFmt.parseWireguardConfFile(server)
+                config.subscriptionId = subid
                 config.description = generateDescription(config)
                 if (!append) {
                     MmkvManager.removeServerViaSubid(subid)
@@ -450,6 +606,26 @@ object AngConfigManager {
                 return 1
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "Failed to parse WireGuard config file", e)
+            }
+            return 0
+        } else if (server.contains("remote ", ignoreCase = true)
+            && (server.contains("client", ignoreCase = true)
+                || server.contains("dev tun", ignoreCase = true))
+        ) {
+            // Pasted .ovpn profile text imports the same way as an
+            // ovpn:// link.
+            try {
+                val config = OpenVpnFmt.parseProfile(server) ?: return 0
+                config.subscriptionId = subid
+                config.description = generateDescription(config)
+                saveParsedProfiles(
+                    configs = listOf(config to server),
+                    subid = subid,
+                    append = append,
+                )
+                return 1
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "Failed to parse OpenVPN profile", e)
             }
             return 0
         } else {
