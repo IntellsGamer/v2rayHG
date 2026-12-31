@@ -172,6 +172,14 @@ object SingBoxManager {
         }
     }
 
+    /** Last lines of main core output, for activation failure diagnostics. */
+    fun logTail(context: Context, maxLines: Int = 20): String = try {
+        val logFile = File(workDir(context), LOG_FILE_NAME)
+        if (logFile.isFile) logFile.readLines().takeLast(maxLines).joinToString("\n") else ""
+    } catch (_: Exception) {
+        ""
+    }
+
     /** True while the child process started by [start] is still alive. */
     @Synchronized
     fun isRunning(): Boolean {

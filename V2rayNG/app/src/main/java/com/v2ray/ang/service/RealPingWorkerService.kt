@@ -118,6 +118,10 @@ class RealPingWorkerService(
         val retFailure = -1L
 
         val config = MmkvManager.decodeServerConfig(guid) ?: return retFailure
+        LogUtil.i(
+            AppConfig.TAG,
+            "real ping dispatch: type=${config.configType} core=${CoreDispatch.coreKindFor(config.configType)}"
+        )
         if (config.configType.isSingBoxType()) {
             return startSingBoxRealPing(config)
         }

@@ -10,14 +10,14 @@ android {
 
     // Match CI by default: the NDK strips jniLibs, so its version affects
     // APK bytes. Keep the override for builds that select a different NDK.
-    ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("30.0.16248370")
+    ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("29.0.14206865")
 
     defaultConfig {
         applicationId = "dev.idebugger.v2rayNG"
         minSdk = 24
         targetSdk = 37
-        versionCode = 774
-        versionName = "2.5.3"
+        versionCode = 775
+        versionName = "2.5.4"
         multiDexEnabled = true
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')

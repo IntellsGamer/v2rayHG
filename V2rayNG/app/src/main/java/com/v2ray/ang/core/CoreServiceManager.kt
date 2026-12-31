@@ -268,7 +268,12 @@ object CoreServiceManager {
         val guid = MmkvManager.getSelectServer() ?: error("No server selected")
         val config = MmkvManager.decodeServerConfig(guid) ?: error("Failed to decode server config")
 
-        LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
+        LogUtil.i(
+            AppConfig.TAG,
+            "StartCore-Manager: Starting core loop for ${config.remarks} " +
+                "type=${config.configType} core=${CoreDispatch.coreKindFor(config.configType)} " +
+                "socksPort=${SettingsManager.getSocksPort()} hev=${SettingsManager.isUsingHevTun()}"
+        )
 
         val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_SERVICE)
         mFilter.addAction(Intent.ACTION_SCREEN_ON)
@@ -342,8 +347,17 @@ object CoreServiceManager {
         currentConfig = config
         lastSingBoxTotals = null
         NotificationManager.showNotification(currentConfig)
+        val socksPort = SettingsManager.getSocksPort()
         if (!SingBoxManager.start(service, configJson) || !SingBoxManager.isRunning()) {
-            error("sing-box core failed to start; see the core log in the app files")
+            error("sing-box core failed to start:\n" + SingBoxManager.logTail(service))
+        }
+        // Process-alive is not started: a config the core rejects exits
+        // after the spawn check, leaving VPN up with no inbound. Wait for
+        // the mixed inbound to accept, like the delay test does.
+        if (!SingBoxDelay.waitForPort(socksPort, 10_000L) { SingBoxManager.isRunning() }) {
+            val tail = SingBoxManager.logTail(service)
+            SingBoxManager.stop()
+            error("sing-box inbound port $socksPort never opened:\n$tail")
         }
         runningKind = CoreKind.SING_BOX
 
