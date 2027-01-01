@@ -16,8 +16,8 @@ android {
         applicationId = "dev.idebugger.v2rayNG"
         minSdk = 24
         targetSdk = 37
-        versionCode = 776
-        versionName = "2.5.5"
+        versionCode = 777
+        versionName = "2.5.6"
         multiDexEnabled = true
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')

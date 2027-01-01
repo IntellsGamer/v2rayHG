@@ -115,7 +115,9 @@ class CoreVpnService : VpnService(), ServiceControl {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service command received")
         NotificationManager.showNotification(null)
-        setupVpnService()
+        if (!setupVpnService()) {
+            return START_NOT_STICKY
+        }
         startService()
         return START_STICKY
         //return super.onStartCommand(intent, flags, startId)
@@ -135,6 +137,14 @@ class CoreVpnService : VpnService(), ServiceControl {
             stopAllService()
             return
         }
+
+        // Feed the TUN into tun2socks only once the core inbound accepts
+        // connections. Starting tun2socks first makes it dial a proxy
+        // port nothing listens on yet, so early connections are refused
+        // instantly until the core binds; slow-starting outbounds widen
+        // that window. Until tun2socks starts, routed packets wait in
+        // the TUN instead of being refused.
+        runTun2socks()
 
         // Start LAN sharing if enabled in settings
         RootLanSharing.startClientSharing(this)
@@ -158,22 +168,27 @@ class CoreVpnService : VpnService(), ServiceControl {
     /**
      * Sets up the VPN service.
      * Prepares the VPN and configures it if preparation is successful.
+     * The TUN interface is established here because the Xray path needs
+     * its file descriptor to start; tun2socks starts later, after the
+     * core is ready (see [startService]).
+     *
+     * @return True when the interface is established.
      */
-    private fun setupVpnService() {
+    private fun setupVpnService(): Boolean {
         val prepare = prepare(this)
         if (prepare != null) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Permission not granted")
             stopSelf()
-            return
+            return false
         }
 
         if (configureVpnService() != true) {
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Configuration failed")
             stopSelf()
-            return
+            return false
         }
 
-        runTun2socks()
+        return true
     }
 
     /**

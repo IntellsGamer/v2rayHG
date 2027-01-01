@@ -34,12 +34,14 @@ import com.v2ray.ang.util.MessageUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.ProcessFinder
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicInteger
 
 object CoreServiceManager {
 
@@ -64,6 +66,16 @@ object CoreServiceManager {
     /** Last cumulative clash-API totals, for per-interval speed deltas. */
     @Volatile
     private var lastSingBoxTotals: SingBoxClashStats.Totals? = null
+
+    /**
+     * Session counter for the sing-box watchdog. Each sing-box launch and
+     * each stop advances it, so a watchdog from an earlier session can
+     * tell it no longer owns the core and exit without acting.
+     */
+    private val singBoxSession = AtomicInteger(0)
+
+    /** How often the watchdog checks that the sing-box process lives. */
+    private const val WATCHDOG_POLL_MS = 2_000L
 
     var serviceControl: SoftReference<ServiceControl>? = null
         set(value) {
@@ -253,6 +265,7 @@ object CoreServiceManager {
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
             // Release whatever this attempt acquired; the owning service
             // stops itself on the false return.
+            singBoxSession.incrementAndGet()
             SingBoxManager.stopAsync()
             runningKind = null
             lastSingBoxTotals = null
@@ -287,6 +300,7 @@ object CoreServiceManager {
             return
         }
         // A profile switch must never leave the other core holding the port.
+        singBoxSession.incrementAndGet()
         SingBoxManager.stop()
 
         val result = CoreConfigManager.getV2rayConfig(service, guid)
@@ -349,17 +363,7 @@ object CoreServiceManager {
         lastSingBoxTotals = null
         NotificationManager.showNotification(currentConfig)
         val socksPort = SettingsManager.getSocksPort()
-        if (!SingBoxManager.start(service, configJson) || !SingBoxManager.isRunning()) {
-            error("sing-box core failed to start:\n" + SingBoxManager.logTail(service))
-        }
-        // Process-alive is not started: a config the core rejects exits
-        // after the spawn check, leaving VPN up with no inbound. Wait for
-        // the mixed inbound to accept, like the delay test does.
-        if (!SingBoxDelay.waitForPort(socksPort, 10_000L) { SingBoxManager.isRunning() }) {
-            val tail = SingBoxManager.logTail(service)
-            SingBoxManager.stop()
-            error("sing-box inbound port $socksPort never opened:\n$tail")
-        }
+        startSingBoxProcess(service, configJson, socksPort)?.let { error(it) }
         runningKind = CoreKind.SING_BOX
 
         if (browserDialer != null) {
@@ -371,6 +375,94 @@ object CoreServiceManager {
         MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
         NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: sing-box core started successfully")
+
+        startSingBoxWatchdog(service, configJson, socksPort)
+    }
+
+    /**
+     * Starts the sing-box process and waits for its mixed inbound to
+     * accept connections. Returns an error message with the core log
+     * tail on failure, or null once the inbound is open.
+     */
+    private fun startSingBoxProcess(service: Service, configJson: String, socksPort: Int): String? {
+        if (!SingBoxManager.start(service, configJson) || !SingBoxManager.isRunning()) {
+            return "sing-box core failed to start:\n" + SingBoxManager.logTail(service)
+        }
+        // Process-alive is not started: a config the core rejects exits
+        // after the spawn check, leaving VPN up with no inbound. Wait for
+        // the mixed inbound to accept, like the delay test does.
+        if (!SingBoxDelay.waitForPort(socksPort, 10_000L) { SingBoxManager.isRunning() }) {
+            val tail = SingBoxManager.logTail(service)
+            SingBoxManager.stop()
+            return "sing-box inbound port $socksPort never opened:\n$tail"
+        }
+        return null
+    }
+
+    /**
+     * Watches the sing-box process for the rest of the session. The core
+     * is a child process with no exit callback into the app, so without
+     * this a core that dies mid-session leaves the UI connected and the
+     * proxy port refusing forever. One unexpected exit restarts the core
+     * with the same config; a second one tears the session down and
+     * surfaces the core log instead of silent refusal.
+     */
+    private fun startSingBoxWatchdog(service: Service, configJson: String, socksPort: Int) {
+        val session = singBoxSession.incrementAndGet()
+        val policy = SingBoxWatchdogPolicy()
+        CoroutineScope(Dispatchers.IO).launch {
+            while (singBoxSession.get() == session && runningKind == CoreKind.SING_BOX) {
+                delay(WATCHDOG_POLL_MS)
+                if (singBoxSession.get() != session || runningKind != CoreKind.SING_BOX) {
+                    break
+                }
+                if (SingBoxManager.isRunning()) {
+                    continue
+                }
+                val tail = SingBoxManager.logTail(service)
+                LogUtil.e(AppConfig.TAG, "StartCore-Manager: sing-box core exited mid-session:\n$tail")
+                when (policy.onCoreDeath()) {
+                    SingBoxWatchdogPolicy.Action.RESTART -> {
+                        LogUtil.i(AppConfig.TAG, "StartCore-Manager: restarting sing-box core")
+                        val restartError = startSingBoxProcess(service, configJson, socksPort)
+                        if (restartError == null) {
+                            lastSingBoxTotals = null
+                            LogUtil.i(AppConfig.TAG, "StartCore-Manager: sing-box core restarted")
+                            continue
+                        }
+                        LogUtil.e(AppConfig.TAG, "StartCore-Manager: sing-box restart failed: $restartError")
+                        giveUpSingBoxSession(service, session, restartError)
+                    }
+
+                    SingBoxWatchdogPolicy.Action.GIVE_UP -> {
+                        giveUpSingBoxSession(
+                            service, session,
+                            "sing-box core exited mid-session:\n$tail"
+                        )
+                    }
+                }
+                break
+            }
+        }
+    }
+
+    /**
+     * Ends a sing-box session whose core cannot stay up: stops the
+     * owning service (VPN, proxy-only, or root) so routing never points
+     * at a dead inbound, then reports the failure with the core log.
+     * The failure message goes out after teardown so it is not
+     * overwritten by the stop-success broadcast.
+     */
+    private fun giveUpSingBoxSession(service: Service, session: Int, message: String) {
+        if (singBoxSession.get() != session || runningKind != CoreKind.SING_BOX) {
+            return
+        }
+        // Claim the session end before teardown so no other watchdog
+        // pass or stop path races this one.
+        singBoxSession.incrementAndGet()
+        serviceControl?.get()?.stopService()
+        MessageUtil.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
+        NotificationManager.cancelNotification()
     }
 
     /**
@@ -381,6 +473,9 @@ object CoreServiceManager {
     fun stopCoreLoop(): Boolean {
         val service = getService() ?: return false
 
+        // Invalidate the watchdog before stopping the core so it does
+        // not read the intentional stop as a mid-session death.
+        singBoxSession.incrementAndGet()
         // Async but generation-safe: the captured sing-box instance is the
         // only one stopped, and a following start waits for its port.
         SingBoxManager.stopAsync()
