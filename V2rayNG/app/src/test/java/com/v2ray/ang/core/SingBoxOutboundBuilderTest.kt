@@ -179,7 +179,7 @@ class SingBoxOutboundBuilderTest {
     fun gooseRelayScriptKeysAndNoServerFields() {
         val outbound = outbound(node(
             EConfigType.GOOSERELAY,
-            """{"GooseScriptKeys":"id1,id2","GooseSni":"www.google.com,mail.google.com"}""",
+            """{"GooseScriptKeys":"id1\nid2; https://script.google.com/macros/s/id3/exec","GooseSni":"www.google.com\nmail.google.com"}""",
         ) {
             server = "216.239.38.120"
             serverPort = "443"
@@ -189,7 +189,7 @@ class SingBoxOutboundBuilderTest {
         assertEquals("gooserelay", outbound["type"].asString)
         assertEquals("tunnelkey", outbound["tunnel_key"].asString)
         assertEquals("216.239.38.120:443", outbound["google_host"].asString)
-        assertEquals(listOf("id1", "id2"), outbound.strings("script_keys"))
+        assertEquals(listOf("id1", "id2", "id3"), outbound.strings("script_keys"))
         assertEquals(listOf("www.google.com", "mail.google.com"), outbound.strings("sni"))
         assertFalse(outbound.has("server"))
         assertFalse(outbound.has("server_port"))

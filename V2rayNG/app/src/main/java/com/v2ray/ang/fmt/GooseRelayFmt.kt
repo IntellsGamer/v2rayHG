@@ -74,7 +74,7 @@ object GooseRelayFmt : FmtBase() {
 
     internal fun normalizeList(value: String?, extractScriptIds: Boolean): String? {
         if (value.isNullOrEmpty()) return null
-        val entries = value.split(',')
+        val entries = value.split(Regex("[,;\\s]+"))
             .map { it.trim() }
             .map { if (extractScriptIds) extractScriptId(it) else it }
             .filter { it.isNotEmpty() }

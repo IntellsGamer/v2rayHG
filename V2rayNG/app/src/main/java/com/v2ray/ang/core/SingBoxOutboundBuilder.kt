@@ -373,7 +373,7 @@ object SingBoxOutboundBuilder {
         // No server/server_port: the optional Google front address is
         // the google_host host:port dial address.
         val tunnelKey = profile.password?.takeUnless { it.isEmpty() } ?: return false
-        splitList(str(extra, "GooseScriptKeys", "script_keys"))
+        gooseList(str(extra, "GooseScriptKeys", "script_keys"))
             .takeUnless { it.isEmpty() }
             ?.let { outbound.add("script_keys", stringArray(it)) }
         outbound.addProperty("tunnel_key", tunnelKey)
@@ -386,7 +386,7 @@ object SingBoxOutboundBuilder {
             }
             outbound.addProperty("google_host", "$host:${portOf(profile) ?: 443}")
         }
-        splitList(str(extra, "GooseSni", "sni"))
+        gooseList(str(extra, "GooseSni", "sni"))
             .takeUnless { it.isEmpty() }
             ?.let { outbound.add("sni", stringArray(it)) }
         // The startup probe is a full Apps Script round trip and can
@@ -1719,6 +1719,28 @@ object SingBoxOutboundBuilder {
         splitList(profile.alpn).takeUnless { it.isEmpty() }
 
     private fun splitList(value: String?): List<String> = SingBoxFmt.splitList(value)
+
+    /**
+     * GooseRelay list fields are multiline in the editor, so entries may
+     * be separated by newlines, spaces, semicolons, or commas. Deployment
+     * URLs reduce to their ID. Other list types keep comma splitting
+     * because their entries can contain spaces.
+     */
+    private fun gooseList(value: String?): List<String> =
+        value.orEmpty().split(Regex("[,;\\s]+"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { entry ->
+                val marker = "/macros/s/"
+                val start = entry.indexOf(marker, ignoreCase = true)
+                if (start < 0) {
+                    entry
+                } else {
+                    entry.substring(start + marker.length).substringBefore('/')
+                }
+            }
+            .filter { it.isNotEmpty() }
+            .distinct()
 
     private fun stringArray(values: List<String>): JsonArray =
         JsonArray().apply { values.forEach { add(it) } }
