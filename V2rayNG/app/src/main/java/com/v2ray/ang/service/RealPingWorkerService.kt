@@ -182,11 +182,25 @@ class RealPingWorkerService(
                     )
                     return@runSingBox retFailure
                 }
-                val delay = SingBoxDelay.measureDelay(
-                    socksPort = port,
-                    url = SettingsManager.getDelayTestUrl(),
-                    timeoutMs = timeoutMs,
-                )
+                // Some outbounds finish an asynchronous startup probe
+                // after the inbound opens and refuse dials until ready.
+                // Retry within the same budget; the returned value is
+                // the successful attempt's own elapsed time, so probe
+                // wait does not inflate the measured delay.
+                var delay = -1L
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (true) {
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0) break
+                    delay = SingBoxDelay.measureDelay(
+                        socksPort = port,
+                        url = SettingsManager.getDelayTestUrl(),
+                        timeoutMs = remaining,
+                    )
+                    if (delay > 0 || !started.isRunning()) break
+                    if (System.currentTimeMillis() + 500L >= deadline) break
+                    Thread.sleep(500L)
+                }
                 if (delay <= 0) {
                     LogUtil.w(
                         AppConfig.TAG,

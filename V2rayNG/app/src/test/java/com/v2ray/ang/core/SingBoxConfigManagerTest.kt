@@ -28,6 +28,7 @@ class SingBoxConfigManagerTest {
         proxySharing: Boolean = false,
         udpEnabled: Boolean = true,
         bypassLan: Boolean = true,
+        remoteDns: String = "https://cloudflare-dns.com/dns-query",
     ): JsonObject = SingBoxConfigManager.buildConfig(
         profile = profile,
         socksPort = 10808,
@@ -37,7 +38,7 @@ class SingBoxConfigManagerTest {
         udpEnabled = udpEnabled,
         bypassLan = bypassLan,
         logLevel = "warning",
-        remoteDns = "https://cloudflare-dns.com/dns-query",
+        remoteDns = remoteDns,
         domesticDns = "223.5.5.5",
         ipv6Enabled = false,
     )
@@ -144,6 +145,31 @@ class SingBoxConfigManagerTest {
         val rules = config.getAsJsonObject("route").getAsJsonArray("rules").map { it.asJsonObject }
         assertTrue(rules.any { it["network"]?.asString == "udp" && it["outbound"].asString == "block" })
         assertFalse(rules.any { it.has("ip_is_private") })
+    }
+
+    @Test
+    fun tcpOnlyOutboundGetsTcpRemoteDns() {
+        // GooseRelay carries TCP only; a UDP remote DNS server detoured
+        // through it can never exchange, so plain resolvers become TCP.
+        val goose = ProfileItem.create(EConfigType.GOOSERELAY).apply {
+            remarks = "goose"
+            server = "216.239.38.120"
+            serverPort = "443"
+            password = "a".repeat(64)
+            singBoxExtra = """{"GooseScriptKeys":"deployment-id"}"""
+        }
+        val config = buildConfig(goose, remoteDns = "1.1.1.1")
+        val remote = config.getAsJsonObject("dns").getAsJsonArray("servers")[0].asJsonObject
+        assertEquals("tcp", remote["type"].asString)
+        assertEquals("1.1.1.1", remote["server"].asString)
+        assertEquals("proxy", remote["detour"].asString)
+        assertEquals("30s", proxyOutbound(config)["handshake_timeout"].asString)
+
+        // UDP-capable types keep UDP remote DNS.
+        val snellConfig = buildConfig(snellProfile(), remoteDns = "1.1.1.1")
+        val snellRemote =
+            snellConfig.getAsJsonObject("dns").getAsJsonArray("servers")[0].asJsonObject
+        assertEquals("udp", snellRemote["type"].asString)
     }
 
     @Test

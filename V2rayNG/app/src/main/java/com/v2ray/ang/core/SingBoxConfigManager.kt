@@ -5,6 +5,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.entities.ProfileItem
+import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
@@ -31,6 +32,18 @@ object SingBoxConfigManager {
     private const val TAG_DNS_DIRECT = "dns-direct"
     private const val TAG_DNS_LOCAL = "dns-local"
     private const val CLASH_API_LISTEN = "127.0.0.1:9090"
+
+    /**
+     * Types whose proxy outbound carries TCP only, so a UDP DNS server
+     * detoured through it can never exchange: every hijacked query fails
+     * and the client retries with backoff. Their remote DNS server is
+     * generated as TCP instead, which the outbound dials as a plain
+     * connection to the resolver.
+     */
+    private val TCP_ONLY_TYPES = setOf(
+        EConfigType.GOOSERELAY, EConfigType.TOR,
+        EConfigType.SOAR, EConfigType.MASTERDNS,
+    )
 
     /**
      * Builds the configuration for [profile] from current settings.
@@ -116,7 +129,13 @@ object SingBoxConfigManager {
         // depend on a DoH exchange inside the tunnel being tested, and
         // the profile server hostname resolves through the same direct
         // path. The remote server stays defined for completeness.
-        config.add("dns", buildDns(remoteDns, domesticDns, ipv6Enabled, TAG_DNS_DIRECT))
+        config.add(
+            "dns",
+            buildDns(
+                remoteDns, domesticDns, ipv6Enabled, TAG_DNS_DIRECT,
+                tcpOnlyProxy = profile.configType in TCP_ONLY_TYPES,
+            )
+        )
         config.add("inbounds", JsonArray().apply {
             add(JsonObject().apply {
                 addProperty("type", "mixed")
@@ -161,7 +180,13 @@ object SingBoxConfigManager {
 
         val config = JsonObject()
         config.add("log", buildLog(logLevel))
-        config.add("dns", buildDns(remoteDns, domesticDns, ipv6Enabled))
+        config.add(
+            "dns",
+            buildDns(
+                remoteDns, domesticDns, ipv6Enabled,
+                tcpOnlyProxy = profile.configType in TCP_ONLY_TYPES,
+            )
+        )
         config.add("inbounds", JsonArray().apply {
             add(buildMixedInbound(socksPort, proxySharing, socksUsername, socksPassword))
         })
@@ -203,10 +228,16 @@ object SingBoxConfigManager {
         domesticDns: String?,
         ipv6Enabled: Boolean,
         finalTag: String = TAG_DNS_REMOTE,
+        tcpOnlyProxy: Boolean = false,
     ): JsonObject {
         val domestic = domesticDns?.trim().takeUnless { it.isNullOrEmpty() } ?: AppConfig.DNS_DIRECT
         val servers = JsonArray()
-        servers.add(dnsServer(TAG_DNS_REMOTE, remoteDns ?: AppConfig.DNS_PROXY, AppConfig.TAG_PROXY))
+        servers.add(
+            dnsServer(
+                TAG_DNS_REMOTE, remoteDns ?: AppConfig.DNS_PROXY, AppConfig.TAG_PROXY,
+                tcpOnlyDetour = tcpOnlyProxy,
+            )
+        )
         // No detour for the direct resolvers: dialing without a detour is
         // already direct, and the core rejects a detour to an empty
         // direct outbound at start ("detour to an empty direct outbound
@@ -233,7 +264,12 @@ object SingBoxConfigManager {
      * is null. Never pass the direct outbound tag: the core rejects a
      * detour to an empty direct outbound at start.
      */
-    private fun dnsServer(tag: String, address: String, detour: String?): JsonObject {
+    private fun dnsServer(
+        tag: String,
+        address: String,
+        detour: String?,
+        tcpOnlyDetour: Boolean = false,
+    ): JsonObject {
         val trimmed = address.trim()
         return JsonObject().apply {
             addProperty("tag", tag)
@@ -255,7 +291,9 @@ object SingBoxConfigManager {
                     addProperty("domain_resolver", TAG_DNS_LOCAL)
                 }
                 else -> {
-                    addProperty("type", "udp")
+                    // A plain resolver detoured through a TCP-only
+                    // outbound must speak TCP; UDP can never exchange.
+                    addProperty("type", if (tcpOnlyDetour) "tcp" else "udp")
                     addProperty("server", hostOf(trimmed))
                     portOf(trimmed)?.let { addProperty("server_port", it) }
                 }

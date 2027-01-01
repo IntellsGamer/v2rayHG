@@ -389,6 +389,11 @@ object SingBoxOutboundBuilder {
         splitList(str(extra, "GooseSni", "sni"))
             .takeUnless { it.isEmpty() }
             ?.let { outbound.add("sni", stringArray(it)) }
+        // The startup probe is a full Apps Script round trip and can
+        // exceed the core default budget on a slow or filtered network;
+        // a probe that times out marks the outbound failed for the
+        // whole session instead of merely starting late.
+        outbound.addProperty("handshake_timeout", "30s")
         return true
     }
 
